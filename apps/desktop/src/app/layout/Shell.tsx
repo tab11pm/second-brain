@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { Button, cn } from "@second-brain/ui";
+import { Button, Toaster, cn } from "@second-brain/ui";
 import { ErrorBoundary } from "../state/ErrorBoundary";
 import { ru } from "../i18n/ru";
 import { DemoPanel } from "./DemoPanel";
@@ -51,6 +51,7 @@ export function Shell() {
           <DemoPanel />
           <StatusBar />
         </div>
+        <Toaster />
       </div>
     </div>
   );

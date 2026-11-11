@@ -1,7 +1,7 @@
 import { Navigate, Outlet, Route, useLocation } from "react-router";
 import { Shell } from "./layout/Shell";
 import { isOnboarded } from "./onboarding";
-import { PluginPage } from "./screens/Plugin/PluginPage";
+import { PluginPage } from "./PluginPage";
 import { Data } from "./screens/Data/Data";
 import { Mcp } from "./screens/Mcp/Mcp";
 import { Model } from "./screens/Model/Model";
