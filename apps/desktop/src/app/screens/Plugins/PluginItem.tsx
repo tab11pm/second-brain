@@ -59,7 +59,7 @@ export function PluginItem({ plugin: p }: { plugin: PluginDto }) {
             {ru["plugins.disable"]}
           </Button>
         )}
-        {p.state !== "missing" && <RemovePlugin plugin={p} />}
+        <RemovePlugin plugin={p} />
       </div>
       {error && <p role="alert">{errorText(error)}</p>}
     </li>
