@@ -42,7 +42,7 @@ describe("bootDemo", () => {
   test("ready boot installs bundled plugins enabled", async () => {
     const { core } = await bootReady();
     const enabled = (await core.listPlugins()).filter((p) => p.state === "enabled").map((p) => p.id);
-    expect(enabled.sort()).toEqual(["claude-code", "codex", "openai-compatible"]);
+    expect(enabled.sort()).toEqual(["claude-code", "codex", "dashboard", "openai-compatible"]);
   });
 
   test("mcp.call with appClosed gives core_unavailable", async () => {

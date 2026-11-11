@@ -15,6 +15,9 @@
     { "path": "../../packages/ui" },
     { "path": "../../plugins/codex" },
     { "path": "../../plugins/claude-code" },
-    { "path": "../../plugins/openai-compatible" }
+    { "path": "../../plugins/openai-compatible" },
+    { "path": "../../plugins/dashboard" },
+    { "path": "../../examples/plugin-template" },
+    { "path": "../../examples/incompatible-plugin" }
   ]
 }
