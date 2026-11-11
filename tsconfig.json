@@ -10,6 +10,7 @@
     { "path": "./plugins/openai-compatible" },
     { "path": "./plugins/dashboard" },
     { "path": "./examples/plugin-template" },
-    { "path": "./examples/incompatible-plugin" }
+    { "path": "./examples/incompatible-plugin" },
+    { "path": "./e2e" }
   ]
 }

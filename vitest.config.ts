@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const jsdomSetup = [fileURLToPath(new URL("./vitest.setup.ts", import.meta.url))];
 
@@ -16,6 +16,8 @@ const project = (dir: string, environment: "node" | "jsdom" = "node") => ({
 export default defineConfig({
   test: {
     passWithNoTests: true,
+    // Playwright specs run under `npm run e2e`, not here.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     projects: [
       project("packages/plugin-sdk"),
       project("packages/core"),
