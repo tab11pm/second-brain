@@ -64,7 +64,9 @@ function ResultItem({
       </div>
       <p className="text-sm">
         {markSegments(hit.snippet, hit.highlights).map((s, i) =>
-          s.mark ? <mark key={i}>{s.text}</mark> : <Fragment key={i}>{s.text}</Fragment>,
+          s.mark ? (
+            <mark key={i} className="rounded-sm bg-amber-300/30 text-foreground">{s.text}</mark>
+          ) : <Fragment key={i}>{s.text}</Fragment>,
         )}
       </p>
       <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
