@@ -12,6 +12,9 @@
   "references": [
     { "path": "../../packages/core" },
     { "path": "../../packages/plugin-sdk" },
-    { "path": "../../packages/ui" }
+    { "path": "../../packages/ui" },
+    { "path": "../../plugins/codex" },
+    { "path": "../../plugins/claude-code" },
+    { "path": "../../plugins/openai-compatible" }
   ]
 }

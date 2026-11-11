@@ -7,6 +7,9 @@
   },
   "dependencies": {
     "@second-brain/core": "*",
+    "@second-brain/plugin-claude-code": "*",
+    "@second-brain/plugin-codex": "*",
+    "@second-brain/plugin-openai-compatible": "*",
     "@second-brain/plugin-sdk": "*",
     "@second-brain/ui": "*",
     "idb": "^8.0.4",
