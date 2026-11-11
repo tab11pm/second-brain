@@ -1,0 +1,7 @@
+{
+  "name": "@second-brain/plugin-claude-code",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@second-brain/plugin-sdk": "*" }
+}

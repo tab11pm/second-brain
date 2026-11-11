@@ -6,3 +6,8 @@ playwright-report/
 .vite/
 *.log
 .env*
+
+# Build output and local tooling
+.tsbuild/
+*.tsbuildinfo
+.superpowers/

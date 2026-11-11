@@ -1,0 +1,15 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/plugin-sdk" },
+    { "path": "./packages/core" },
+    { "path": "./packages/ui" },
+    { "path": "./apps/desktop" },
+    { "path": "./plugins/codex" },
+    { "path": "./plugins/claude-code" },
+    { "path": "./plugins/openai-compatible" },
+    { "path": "./plugins/dashboard" },
+    { "path": "./examples/plugin-template" },
+    { "path": "./examples/incompatible-plugin" }
+  ]
+}
