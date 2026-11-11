@@ -15,7 +15,7 @@ export function ScreenState({
   children,
 }: {
   query: UseQueryResult<unknown>;
-  empty?: { when: boolean; kind: EmptyKind };
+  empty?: { when: boolean; kind: EmptyKind; action?: ReactNode };
   children: ReactNode;
 }) {
   if (query.isPending) {
@@ -47,6 +47,7 @@ export function ScreenState({
       <div>
         <p className="font-medium">{ru[`empty.${empty.kind}`]}</p>
         <p className="text-muted-foreground">{ru[`empty.${empty.kind}.hint`]}</p>
+        {empty.action}
       </div>
     );
   }
