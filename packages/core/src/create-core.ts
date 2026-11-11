@@ -23,6 +23,9 @@ import { buildStatus } from "./core/status";
 import { ensureSources, toSourceDto } from "./core/sources";
 import { syncSources } from "./core/sync";
 import { readImportEstimate, summarizeUsage } from "./core/usage";
+import { createBackup, restoreBackup } from "./data/backup";
+import { deleteSession, listTombstones, removeTombstone } from "./data/delete";
+import { exportData } from "./data/export";
 import { transition, type JobEvent } from "./jobs/machine";
 import { createRunner } from "./jobs/runner";
 import { createEventBus } from "./plugin-host/events";
@@ -49,11 +52,6 @@ export interface Core extends CoreClient {
 }
 
 const notFound = (message: string) => new SbError({ code: "not_found", message, retryable: false });
-
-// Methods of later tasks. They exist so the facade already has the full CoreClient type.
-const pending = async (): Promise<never> => {
-  throw new SbError({ code: "not_implemented", message: "Функция ещё не реализована", retryable: false });
-};
 
 export async function createCore(deps: CoreDeps): Promise<Core> {
   const { repo, now } = deps;
@@ -304,12 +302,13 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       await ensureSources(repo, host.enabled(), deps.platform);
     },
 
-    deleteSession: pending,
-    listTombstones: pending,
-    removeTombstone: pending,
-    exportData: pending,
-    createBackup: pending,
-    restoreBackup: pending,
+    deleteSession: (sessionId, o) => deleteSession({ repo, events, now }, sessionId, o),
+    listTombstones: () => listTombstones(repo),
+    removeTombstone: (id) => removeTombstone(repo, id),
+    exportData: (format) => exportData({ repo, now }, format),
+    createBackup: () => createBackup({ repo, now }),
+    restoreBackup: (content) =>
+      restoreBackup({ repo, now, events, host, runner, platform: deps.platform }, content),
 
     subscribe: events.subscribe,
 
