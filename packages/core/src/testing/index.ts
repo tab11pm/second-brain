@@ -1,3 +1,5 @@
 export { runRepositoryContract } from "./repository-contract";
 export { createFakeConnector, fakeContext } from "./fake-connector";
 export type { FakeConnector, FakeSessionData } from "./fake-connector";
+export { createFakeProvider } from "./fake-provider";
+export type { FakeProvider } from "./fake-provider";
