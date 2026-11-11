@@ -28,12 +28,15 @@ export async function discoverSource(
     if (row) await tx.put("sources", { ...row, diagnostic });
     const projects = await tx.all("projects");
     const sessions = await tx.all("sessions", { sourceId: source.id });
+    // A tombstone ("delete and exclude", §9.2) keeps the session out of the rediscovered list.
+    const excluded = new Set((await tx.all("tombstones", { sourceId: source.id })).map((t) => t.externalId));
     const newProjectIds: string[] = [];
     const touched = new Set<string>();
     const seen = new Set<string>();
 
     for (const d of found) {
       seen.add(d.externalId);
+      if (excluded.has(d.externalId)) continue;
       // Matching is per source: the same path or name in another source is a different project (PRJ-03/04).
       let project = projects.find((p) => p.mappings.some((m) => m.sourceId === source.id && m.projectPath === d.projectPath));
       if (!project) {

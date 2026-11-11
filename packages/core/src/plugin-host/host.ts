@@ -26,6 +26,7 @@ export interface PluginHostDeps {
 
 export interface PluginHost {
   init(): Promise<void>; // first run: install bundled (builtIn: true) and enable them; later runs: re-activate rows in state "enabled"; rows whose module is unknown → state "missing"
+  reload(): Promise<void>; // dispose every active plugin, forget in-memory state, then init() again over the current rows
   list(): Promise<PluginDto[]>;
   candidates(): Promise<InstallCandidateDto[]>;
   install(candidateId: string): Promise<PluginDto>;
@@ -220,25 +221,34 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
     return startPlugin(await setState(base, "installed"), module);
   }
 
+  async function init(): Promise<void> {
+    if (!(await repo.read((tx) => tx.get("settings", BUNDLED_FLAG)))) {
+      for (const m of deps.bundled) await addPlugin(m, true);
+      await repo.write((tx) => tx.put("settings", { id: BUNDLED_FLAG, value: true }));
+    }
+    const rows = (await repo.read((tx) => tx.all("plugins"))).sort((a, b) =>
+      a.installedAt.localeCompare(b.installedAt),
+    );
+    for (const row of rows) {
+      track(row.id);
+      const module = findModule(row.id);
+      if (!module) {
+        await setState(row, "missing");
+      } else if ((row.state === "enabled" || row.state === "enabling") && !active.has(row.id)) {
+        // "enabling" means the previous run stopped mid-activation; the user still wanted it on.
+        await startPlugin(row, module);
+      }
+    }
+  }
+
   return {
-    async init() {
-      if (!(await repo.read((tx) => tx.get("settings", BUNDLED_FLAG)))) {
-        for (const m of deps.bundled) await addPlugin(m, true);
-        await repo.write((tx) => tx.put("settings", { id: BUNDLED_FLAG, value: true }));
-      }
-      const rows = (await repo.read((tx) => tx.all("plugins"))).sort((a, b) =>
-        a.installedAt.localeCompare(b.installedAt),
-      );
-      for (const row of rows) {
-        track(row.id);
-        const module = findModule(row.id);
-        if (!module) {
-          await setState(row, "missing");
-        } else if ((row.state === "enabled" || row.state === "enabling") && !active.has(row.id)) {
-          // "enabling" means the previous run stopped mid-activation; the user still wanted it on.
-          await startPlugin(row, module);
-        }
-      }
+    init,
+
+    async reload() {
+      for (const id of [...active.keys()]) await disposeModule(id);
+      active.clear();
+      order.clear();
+      await init();
     },
 
     async list() {
