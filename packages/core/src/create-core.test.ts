@@ -1,3 +1,4 @@
+import { SbError } from "@second-brain/plugin-sdk";
 import { describe, expect, test } from "vitest";
 import { createCore } from "./create-core";
 import { newJob } from "./import/schedule";
@@ -83,6 +84,31 @@ describe("createCore", () => {
     expect(await core.listJobs({ state: ["succeeded"] })).toHaveLength(1);
     expect((await repo.dump()).messages).toHaveLength(1);
     expect((await core.getStatus()).lastImportAt).not.toBeNull();
+  });
+
+  test("a connector that throws in discover records the failure and other sources still sync", async () => {
+    const connector = createFakeConnector({
+      sessions: [{ externalId: "e1", projectPath: "/work/a", title: "Demo", lastActivityAt: NOW_ISO, sizeBytes: 10, locator: "loc1" }],
+    });
+    const original = connector.discover;
+    connector.discover = async (ctx, root) => {
+      if (root === "/bad") throw new SbError({ code: "connector_boom", message: "boom", retryable: false });
+      return original(ctx, root);
+    };
+    const { repo, deps } = setup({ connector });
+    await repo.write(async (tx) => {
+      await tx.put("sources", { id: "bad", pluginId: "conn.fake", name: "bad", root: "/bad", parserVersion: "fake-1", diagnostic: null, lastSuccessAt: null });
+      await tx.put("sources", { id: "good", pluginId: "conn.fake", name: "good", root: "/fake", parserVersion: "fake-1", diagnostic: null, lastSuccessAt: null });
+    });
+    const core = await createCore(deps);
+    await core.runSync();
+    const sources = await core.listSources();
+    expect(sources.find((s) => s.id === "bad")?.diagnostic).toEqual({
+      status: "unknown_format",
+      message: "Коннектор завершился с ошибкой: connector_boom",
+      expected: "",
+    });
+    expect(sources.find((s) => s.id === "good")?.sessionCount).toBe(1);
   });
 
   test("pause keeps queued jobs until resume", async () => {
