@@ -1,8 +1,16 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+
+const jsdomSetup = [fileURLToPath(new URL("./vitest.setup.ts", import.meta.url))];
 
 const project = (dir: string, environment: "node" | "jsdom" = "node") => ({
   root: dir,
-  test: { name: dir, environment, passWithNoTests: true },
+  test: {
+    name: dir,
+    environment,
+    passWithNoTests: true,
+    ...(environment === "jsdom" ? { setupFiles: jsdomSetup } : {}),
+  },
 });
 
 export default defineConfig({

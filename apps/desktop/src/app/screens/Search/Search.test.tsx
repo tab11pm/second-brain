@@ -269,8 +269,8 @@ describe("search screen", () => {
   it("fresh switch is off by default and sends preferFresh", async () => {
     const search = vi.fn<(q: SearchQuery) => Promise<SearchPage>>(async () => page([]));
     renderWithApp(<Search />, { core: createFakeCore({ search }), route: "/search?q=FTS5" });
-    const sw = (await screen.findByRole("switch", { name: "Предпочитать свежие" })) as HTMLInputElement;
-    expect(sw.checked).toBe(false);
+    const sw = await screen.findByRole("switch", { name: "Предпочитать свежие" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
     expect(search.mock.calls[0]?.[0]?.preferFresh).toBe(false);
     fireEvent.click(sw);
     fireEvent.submit(screen.getByRole("search"));

@@ -1,11 +1,21 @@
 import { useId, useState } from "react";
 import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
-import { Button, Input, Label } from "@second-brain/ui";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from "@second-brain/ui";
 import { ru } from "../../i18n/ru";
 import { ACTUALITIES, KINDS, formKey, type Actuality, type Kind, type SearchParams } from "./search-params";
 
 // The draft is edited locally and applied on submit. A new applied search replaces the draft.
-// Native checkboxes and switch: the ui Checkbox and Switch need ResizeObserver, which jsdom lacks.
 export function SearchForm({
   params,
   projects,
@@ -73,28 +83,21 @@ export function SearchForm({
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${uid}-act`}>{ru["search.filter.actuality"]}</Label>
-          <select
-            id={`${uid}-act`}
-            value={draft.actuality}
-            onChange={(e) => set({ actuality: e.target.value as Actuality })}
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-          >
-            {ACTUALITIES.map((a) => (
-              <option key={a} value={a}>
-                {ru[`search.actuality.${a}`]}
-              </option>
-            ))}
-          </select>
+          <Select value={draft.actuality} onValueChange={(v) => set({ actuality: v as Actuality })}>
+            <SelectTrigger id={`${uid}-act`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ACTUALITIES.map((a) => (
+                <SelectItem key={a} value={a}>
+                  {ru[`search.actuality.${a}`]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex items-center gap-2 self-end">
-          <input
-            id={`${uid}-fresh`}
-            type="checkbox"
-            role="switch"
-            checked={draft.fresh}
-            onChange={(e) => set({ fresh: e.target.checked })}
-            className="size-4 accent-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          />
+          <Switch id={`${uid}-fresh`} checked={draft.fresh} onCheckedChange={(fresh) => set({ fresh })} />
           <Label htmlFor={`${uid}-fresh`}>{ru["search.fresh"]}</Label>
         </div>
       </div>
@@ -119,14 +122,12 @@ function CheckGroup<T extends string = string>({
       <legend className="text-sm font-medium">{legend}</legend>
       {options.map((o, i) => (
         <div key={o.value} className="flex items-center gap-2">
-          <input
+          <Checkbox
             id={`${uid}-${i}`}
-            type="checkbox"
             checked={selected.includes(o.value)}
-            onChange={(e) =>
-              onChange(e.target.checked ? [...selected, o.value] : selected.filter((v) => v !== o.value))
+            onCheckedChange={(on) =>
+              onChange(on === true ? [...selected, o.value] : selected.filter((v) => v !== o.value))
             }
-            className="size-4 accent-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
           />
           <Label htmlFor={`${uid}-${i}`}>{o.label}</Label>
         </div>
