@@ -27,3 +27,5 @@ export { createPluginHost } from "./plugin-host/host";
 export type { PluginHost, PluginHostDeps } from "./plugin-host/host";
 export { createCore } from "./create-core";
 export type { Core, CoreDeps } from "./create-core";
+export { MCP_TOOLS, MCP_LIMITS, callMcpTool, mcpClientConfig } from "./mcp/tools";
+export type { McpToolName, McpResult } from "./mcp/tools";
