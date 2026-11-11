@@ -7,7 +7,7 @@ export function McpConfig() {
   const { config } = useMcp();
   const [copied, setCopied] = useState<boolean | null>(null);
   return (
-    <section aria-labelledby="mcp-config-title" className="space-y-2">
+    <section aria-labelledby="mcp-config-title" className="space-y-2 rounded-md border bg-card p-4">
       <h2 id="mcp-config-title" className="font-semibold">
         {ru["mcp.config.title"]}
       </h2>

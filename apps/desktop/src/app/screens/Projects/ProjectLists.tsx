@@ -78,7 +78,7 @@ function ProjectItem({
 }) {
   const id = useId();
   return (
-    <li className="space-y-4 rounded-md border p-4">
+    <li className="space-y-4 rounded-md border bg-card p-4">
       <div className="flex gap-3">
         <Checkbox
           id={id}

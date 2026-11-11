@@ -18,7 +18,7 @@ export function RecordView({ id, closeTo }: { id: string; closeTo: To }) {
   const core = useCore();
   const record = useQuery({ queryKey: qk.record(id), queryFn: () => core.getRecord(id) });
   return (
-    <section aria-labelledby="record-heading" className="space-y-4 border-t pt-6">
+    <section aria-labelledby="record-heading" className="space-y-4 rounded-md border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 id="record-heading" className="text-lg font-semibold">
           {ru["search.record"]}

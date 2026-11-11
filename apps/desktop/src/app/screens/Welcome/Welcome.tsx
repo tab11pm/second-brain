@@ -79,7 +79,7 @@ function Wizard() {
   const failure = savePeriods.error ?? start.error;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 rounded-md border bg-card p-6">
       <p role="status">{stepOf(step)}</p>
       <h2 className="text-xl font-semibold">{ru[`welcome.step.${step}`]}</h2>
 

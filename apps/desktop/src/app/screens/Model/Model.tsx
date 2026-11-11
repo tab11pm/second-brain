@@ -26,7 +26,7 @@ export function Model() {
       {settings.data && <ProviderStatus settings={settings.data} />}
       <ProviderForm />
       <ConnectionCheck />
-      <section aria-labelledby="model-usage" className="space-y-2">
+      <section aria-labelledby="model-usage" className="space-y-2 rounded-md border bg-card p-4">
         <h2 id="model-usage" className="font-semibold">
           {ru["model.usage.title"]}
         </h2>
@@ -40,7 +40,7 @@ export function Model() {
 
 function ProviderStatus({ settings }: { settings: ProviderSettingsDto }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 rounded-md border bg-card p-4">
       <p>{ru["model.plugin"]!.replace("{value}", settings.pluginId || ru["model.plugin.none"]!)}</p>
       <p>{settings.configured ? ru["model.configured"] : ru["model.unconfigured"]}</p>
     </div>
@@ -51,7 +51,7 @@ function ConnectionCheck() {
   const core = useCore();
   const check = useMutation({ mutationFn: () => core.testProvider() });
   return (
-    <section className="space-y-2">
+    <section className="space-y-2 rounded-md border bg-card p-4">
       <div className="flex items-center gap-2">
         <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
           {ru["model.check"]}

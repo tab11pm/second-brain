@@ -32,7 +32,7 @@ export function StatsPage({ core }: UiPageProps) {
   const { counts, jobCounts } = load.status;
   const jobs = Object.values(jobCounts).reduce((sum, n) => sum + n, 0);
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4 rounded-md border bg-card p-4">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
         <dt>{strings.projects}</dt>
         <dd>{counts.projects}</dd>

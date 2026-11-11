@@ -25,7 +25,7 @@ export function PluginItem({ plugin: p }: { plugin: PluginDto }) {
   const enableLabel = p.state === "error" ? ru["plugins.retry"]! : ru["plugins.enable"]!;
 
   return (
-    <li className="space-y-3 rounded-md border p-4">
+    <li className="space-y-3 rounded-md border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold">{p.name}</h2>
         {p.builtIn && <Badge variant="secondary">{ru["plugins.builtIn"]}</Badge>}

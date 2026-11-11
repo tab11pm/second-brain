@@ -44,7 +44,7 @@ export function Restore() {
   const unchanged = restore.error instanceof SbError && UNCHANGED.has(restore.error.code);
 
   return (
-    <section aria-labelledby="data-restore" className="space-y-3">
+    <section aria-labelledby="data-restore" className="space-y-3 rounded-md border bg-card p-4">
       <h2 id="data-restore" className="font-semibold">
         {ru["data.restore.title"]}
       </h2>

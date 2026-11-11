@@ -32,7 +32,7 @@ export function ExclusionsSection({ sources }: { sources: SourceDto[] }) {
             {tombstones.data?.map((t) => {
               const source = sources.find((s) => s.id === t.sourceId);
               return (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4">
+                <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-4">
                   <div className="space-y-1 text-sm">
                     <p>
                       {ru["exclusions.session"]} <code>{t.externalId}</code>
