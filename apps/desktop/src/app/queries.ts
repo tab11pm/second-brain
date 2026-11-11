@@ -14,6 +14,8 @@ export const qk = {
   plugins: ["plugins"] as const,
   candidates: ["candidates"] as const,
   provider: ["provider"] as const,
+  discovery: ["discovery"] as const,
+  estimate: ["estimate"] as const,
   usage: ["usage"] as const,
   search: (q: SearchQuery) => ["search", q] as const,
   record: (id: string) => ["record", id] as const,

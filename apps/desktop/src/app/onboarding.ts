@@ -8,3 +8,11 @@ export function isOnboarded(): boolean {
     return false;
   }
 }
+
+export function markOnboarded(): void {
+  try {
+    localStorage.setItem(ONBOARDED_KEY, "1");
+  } catch {
+    // Blocked storage: the route guard sends the user back to first run.
+  }
+}
