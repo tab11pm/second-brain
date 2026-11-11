@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button, Toaster, cn } from "@second-brain/ui";
 import { ErrorBoundary } from "../state/ErrorBoundary";
 import { ru } from "../i18n/ru";
@@ -24,25 +25,20 @@ export function Shell() {
             {!collapsed && <p className="font-semibold">{ru["shell.app"]}</p>}
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
               aria-expanded={!collapsed}
               aria-controls="main-nav"
+              title={collapsed ? ru["shell.menu.expand"] : ru["shell.menu.collapse"]}
               onClick={() => setCollapsed((c) => !c)}
             >
-              {collapsed ? (
-                <>
-                  <span aria-hidden="true">›</span>
-                  <span className="sr-only">{ru["shell.menu.expand"]}</span>
-                </>
-              ) : (
-                ru["shell.menu.collapse"]
-              )}
+              {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+              <span className="sr-only">{collapsed ? ru["shell.menu.expand"] : ru["shell.menu.collapse"]}</span>
             </Button>
           </header>
           <Nav collapsed={collapsed} />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-6">
+          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[16px_16px] p-6">
             {/* Keyed by pathname: a render error on one screen does not stick to the next. */}
             <ErrorBoundary key={pathname}>
               <Outlet />
