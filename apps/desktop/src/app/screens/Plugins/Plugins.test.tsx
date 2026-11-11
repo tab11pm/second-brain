@@ -157,6 +157,18 @@ describe("plugins screen", () => {
     expect(await screen.findByText("Решили перейти на FTS5")).toBeTruthy();
   });
 
+  it("missing plugin can be removed", async () => {
+    const removePlugin = vi.fn<(id: string, o: { deleteData: boolean }) => Promise<void>>(async () => {});
+    const core = createFakeCore({
+      listPlugins: async () => [dto({ id: "example.gone", name: "Пропавший", state: "missing" })],
+      removePlugin,
+    });
+    renderWithApp(<Plugins />, { core });
+    fireEvent.click(await screen.findByRole("button", { name: "Удалить: Пропавший" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
+    await waitFor(() => expect(removePlugin).toHaveBeenCalledWith("example.gone", { deleteData: false }));
+  });
+
   it("remove asks about plugin data separately, unchecked by default", async () => {
     const removePlugin = vi.fn<(id: string, o: { deleteData: boolean }) => Promise<void>>(async () => {});
     const core = createFakeCore({
