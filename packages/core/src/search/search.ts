@@ -1,6 +1,6 @@
 import type { SearchHit, SearchPage, SearchQuery } from "@second-brain/plugin-sdk";
 import type { ReadTx } from "../repository";
-import type { AtomRow } from "../rows";
+import type { AtomRow, ChunkRow, MessageRow } from "../rows";
 import { ageInDays, combineScore } from "./rank";
 import { tokenize, tokenStream } from "./tokenize";
 
@@ -71,10 +71,7 @@ async function collectDocs(tx: ReadTx): Promise<Doc[]> {
     if (list) list.push(a);
     else atomsByCard.set(a.cardId, [a]);
   }
-  // An atom replaces its target only once it is suggested or confirmed (confirmationStatus not null).
-  const replacedAtomIds = new Set(
-    atoms.flatMap((a) => (a.supersedesAtomId !== null && a.confirmationStatus !== null ? [a.supersedesAtomId] : [])),
-  );
+  const replaced = replacedAtomIds(atoms);
 
   const docs: Doc[] = [];
   for (const m of messages) {
@@ -107,9 +104,9 @@ async function collectDocs(tx: ReadTx): Promise<Doc[]> {
         sourceId: s.sourceId,
         title: c.title,
         text: [c.title, c.summary, ...c.keywords, ...c.searchQuestions, ...cardAtoms.map((a) => a.text)].join("\n"),
-        eventAt: latest(refs.map((r) => messageById.get(r.messageId)?.eventAt ?? null)),
+        eventAt: cardEventAt(refs, messageById),
         aiGenerated: true,
-        superseded: cardAtoms.some((a) => replacedAtomIds.has(a.id)),
+        superseded: isCardSuperseded(cardAtoms, replaced),
       }),
     );
   }
@@ -134,6 +131,21 @@ function inScope(d: Doc, q: SearchQuery, kinds: Kind[], actuality: Actuality): b
   if (actuality === "current") return !d.superseded;
   if (actuality === "superseded") return d.superseded;
   return true;
+}
+
+// An atom replaces its target only once it is suggested or confirmed (confirmationStatus not null).
+export function replacedAtomIds(atoms: AtomRow[]): Set<string> {
+  return new Set(atoms.flatMap((a) => (a.supersedesAtomId !== null && a.confirmationStatus !== null ? [a.supersedesAtomId] : [])));
+}
+
+// `replaced` must come from replacedAtomIds over all atoms, since a replacement may sit on another card.
+export function isCardSuperseded(cardAtoms: AtomRow[], replaced: Set<string>): boolean {
+  return cardAtoms.some((a) => replaced.has(a.id));
+}
+
+// The card's date is the latest event date of the messages its chunk refers to.
+export function cardEventAt(refs: ChunkRow["refs"], messageById: Map<string, MessageRow>): string | null {
+  return latest(refs.map((r) => messageById.get(r.messageId)?.eventAt ?? null));
 }
 
 // Latest non-null date; ISO UTC strings sort lexically.

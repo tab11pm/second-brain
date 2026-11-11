@@ -1,5 +1,5 @@
 import type { ReadTx, Repository } from "../repository";
-import type { JobRow } from "../rows";
+import type { JobRow, SessionRow } from "../rows";
 
 export const DEFAULT_SYNC_INTERVAL_MS = 15 * 60_000;
 
@@ -35,21 +35,30 @@ export function newJob(
   };
 }
 
+// The sessions the user has selected for import (ING-01, ING-04). enqueueImports and estimateImport both use it.
+export async function eligibleSessions(tx: ReadTx, opts: { sourceId?: string } = {}): Promise<SessionRow[]> {
+  const projects = new Map((await tx.all("projects", { selected: true })).map((p) => [p.id, p]));
+  const tombstones = new Set((await tx.all("tombstones")).map((t) => `${t.sourceId}\n${t.externalId}`));
+  const out: SessionRow[] = [];
+  for (const s of await tx.all("sessions")) {
+    const project = projects.get(s.projectId);
+    if (!project) continue;
+    if (opts.sourceId !== undefined && s.sourceId !== opts.sourceId) continue;
+    if (s.missingAt !== null) continue;
+    if (project.importFrom !== null && s.lastActivityAt !== null && s.lastActivityAt < project.importFrom) continue;
+    if (project.exclusions.includes(s.externalId) || tombstones.has(`${s.sourceId}\n${s.externalId}`)) continue;
+    out.push(s);
+  }
+  return out;
+}
+
 // Creates an import job for each eligible session that has no open one; returns how many were created.
 export async function enqueueImports(repo: Repository, now: Date, opts: { sourceId?: string } = {}): Promise<number> {
   const at = now.toISOString();
   return repo.write(async (tx) => {
-    const projects = new Map((await tx.all("projects", { selected: true })).map((p) => [p.id, p]));
-    const tombstones = new Set((await tx.all("tombstones")).map((t) => `${t.sourceId}\n${t.externalId}`));
     const open = await openJobKeys(tx, "import");
     let created = 0;
-    for (const s of await tx.all("sessions")) {
-      const project = projects.get(s.projectId);
-      if (!project) continue;
-      if (opts.sourceId !== undefined && s.sourceId !== opts.sourceId) continue;
-      if (s.missingAt !== null) continue;
-      if (project.importFrom !== null && s.lastActivityAt !== null && s.lastActivityAt < project.importFrom) continue;
-      if (project.exclusions.includes(s.externalId) || tombstones.has(`${s.sourceId}\n${s.externalId}`)) continue;
+    for (const s of await eligibleSessions(tx, opts)) {
       const key = `import:${s.id}`;
       if (open.has(key)) continue;
       await tx.put("jobs", newJob("import", key, { sessionId: s.id }, s.projectId, at));
