@@ -255,3 +255,20 @@ test("demo scenario 12.3", async ({ page }) => {
     await expect(page).toHaveURL(/\/welcome$/);
   });
 });
+
+// The real Web Locks path, not a fake LockManager: a second tab stays locked out until the first one closes.
+test("second tab is locked out of the core", async ({ context, page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("button", { name: "Далее" })).toBeVisible();
+
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(second.getByRole("heading", { name: "Демо уже открыто в другой вкладке" })).toBeVisible();
+
+  await page.close();
+  await second.reload();
+  await expect(second).toHaveURL(/\/welcome$/);
+  await expect(second.getByRole("heading", { name: "Демо уже открыто в другой вкладке" })).toHaveCount(0);
+  await expect(second.getByRole("button", { name: "Далее" })).toBeVisible();
+});
