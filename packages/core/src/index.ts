@@ -21,3 +21,7 @@ export type { CardDeps } from "./cards/process-card";
 export { estimateTokens } from "./cards/estimate";
 export { createRunner } from "./jobs/runner";
 export type { Runner } from "./jobs/runner";
+export { createEventBus } from "./plugin-host/events";
+export type { EventBus } from "./plugin-host/events";
+export { createPluginHost } from "./plugin-host/host";
+export type { PluginHost, PluginHostDeps } from "./plugin-host/host";
