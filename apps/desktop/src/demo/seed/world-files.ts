@@ -1,5 +1,6 @@
 // Demo-format seed for the virtual disk (§12.2). Not the real Codex or Claude Code layout (§13.1).
 // Every dated value is fixed, so the seed is the same on every load.
+import { fixtureFiles } from "@second-brain/example-plugin-template";
 
 export const CODEX_ROOT = "/home/demo/.codex/sessions";
 const CLAUDE_ROOT = "/home/demo/.claude/projects";
@@ -291,5 +292,8 @@ const SEED_SESSIONS: SeedSession[] = [
 export const PARSER_ERROR_TARGET = { path: sessionPath(pixelExport), line: 2 };
 
 export function seedWorldFiles(): Record<string, string> {
-  return Object.fromEntries(SEED_SESSIONS.map((s) => [sessionPath(s), sessionText(s)]));
+  return {
+    ...Object.fromEntries(SEED_SESSIONS.map((s) => [sessionPath(s), sessionText(s)])),
+    ...fixtureFiles,
+  };
 }

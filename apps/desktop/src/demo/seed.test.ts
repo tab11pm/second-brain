@@ -1,4 +1,5 @@
 import { DEFAULT_MAX_INPUT_CHARS, chunkMessages, maskSecrets } from "@second-brain/core";
+import { FIXTURE_ROOT } from "@second-brain/example-plugin-template";
 import { describe, expect, test } from "vitest";
 import { PREPARED_CARDS } from "./seed/prepared-cards";
 import { SEED_SESSION_ID, seedWorldFiles } from "./seed/world-files";
@@ -51,7 +52,10 @@ function parse(files: Record<string, string>): ParsedSession[] {
   });
 }
 
-const sessions = parse(seedWorldFiles());
+// The template's JSON-session fixtures share the disk but are not Codex or Claude Code sessions.
+const sessions = parse(
+  Object.fromEntries(Object.entries(seedWorldFiles()).filter(([path]) => !path.startsWith(`${FIXTURE_ROOT}/`))),
+);
 
 describe("demo seed (§12.2)", () => {
   test("seed counts: 3 projects, 12 sessions, 60 messages, 15 prepared cards", () => {

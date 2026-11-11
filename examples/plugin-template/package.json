@@ -3,5 +3,6 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@second-brain/plugin-sdk": "*", "@second-brain/ui": "*" }
+  "dependencies": { "@second-brain/plugin-sdk": "*", "@second-brain/ui": "*" },
+  "peerDependencies": { "react": "^19.3.1" }
 }

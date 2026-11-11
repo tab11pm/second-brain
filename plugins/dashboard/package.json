@@ -2,6 +2,7 @@
   "name": "@second-brain/plugin-dashboard",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@second-brain/plugin-sdk": "*", "@second-brain/ui": "*" }
+  "exports": { ".": "./src/index.tsx" },
+  "dependencies": { "@second-brain/plugin-sdk": "*", "@second-brain/ui": "*" },
+  "peerDependencies": { "react": "^19.3.1" }
 }
