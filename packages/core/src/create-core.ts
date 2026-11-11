@@ -6,6 +6,7 @@ import {
   type PluginModule,
   type ReadonlyFs,
 } from "@second-brain/plugin-sdk";
+import { confirmSupersedes, rebuildCards } from "./core/cards";
 import { createHandlers } from "./core/handlers";
 import { compareProjects, mergeProjectRows, toProjectDto } from "./core/projects";
 import {
@@ -17,15 +18,18 @@ import {
   validateProviderSettings,
 } from "./core/provider";
 import { readPaused, toJobDto } from "./core/queue";
+import { readExcerpt, readRecord } from "./core/records";
 import { buildStatus } from "./core/status";
 import { ensureSources, toSourceDto } from "./core/sources";
 import { syncSources } from "./core/sync";
+import { readImportEstimate, summarizeUsage } from "./core/usage";
 import { transition, type JobEvent } from "./jobs/machine";
 import { createRunner } from "./jobs/runner";
 import { createEventBus } from "./plugin-host/events";
 import { createPluginHost } from "./plugin-host/host";
 import type { Repository } from "./repository";
 import type { JobRow } from "./rows";
+import { searchRecords } from "./search/search";
 
 export interface CoreDeps {
   repo: Repository;
@@ -192,7 +196,10 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       for (const jobId of movedJobIds) events.emit({ type: "job.changed", jobId });
     },
 
-    estimateImport: pending,
+    async estimateImport() {
+      const tariff = (await readProviderRow(repo))?.tariff ?? null;
+      return repo.read((tx) => readImportEstimate(tx, tariff));
+    },
 
     runSync: (opts) => syncSources({ repo, host, events, now }, opts),
 
@@ -224,11 +231,22 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       await changeJobs(["failed"], { type: "manualRetry" });
     },
 
-    search: pending,
-    getRecord: pending,
-    getSourceExcerpt: pending,
-    confirmSupersedes: pending,
-    rebuildCards: pending,
+    search: (q) => repo.read((tx) => searchRecords(tx, q, now())),
+
+    async getRecord(id) {
+      const record = await repo.read((tx) => readRecord(tx, id));
+      if (!record) throw notFound("Запись не найдена");
+      return record;
+    },
+
+    async getSourceExcerpt(messageId, { before = 2, after = 2 } = {}) {
+      const excerpt = await repo.read((tx) => readExcerpt(tx, messageId, before, after));
+      if (!excerpt) throw notFound("Сообщение не найдено");
+      return excerpt;
+    },
+
+    confirmSupersedes: (atomId) => confirmSupersedes({ repo, events }, atomId),
+    rebuildCards: (scope) => rebuildCards({ repo, events, now }, scope.projectId),
 
     async getProviderSettings() {
       const stored = { ...PROVIDER_DEFAULTS, ...(await readProviderRow(repo)) };
@@ -260,7 +278,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       }
     },
 
-    getUsage: pending,
+    getUsage: async () => summarizeUsage(await repo.read((tx) => tx.all("usage"))),
 
     listPlugins: () => host.list(),
     listInstallCandidates: () => host.candidates(),
