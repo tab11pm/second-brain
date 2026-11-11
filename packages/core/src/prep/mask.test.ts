@@ -8,6 +8,18 @@ test("masks fake demo key", () => {
   expect(r.findings).toEqual([{ kind: "api_key" }]);
 });
 
+test("does not mask sk- inside an ordinary word", () => {
+  const r = maskSecrets("run task-runner-configuration now");
+  expect(r.text).toBe("run task-runner-configuration now");
+  expect(r.findings).toEqual([]);
+});
+
+test("masks sk- key after an equals sign", () => {
+  const r = maskSecrets("key=sk-DEMO-not-a-real-key-0000");
+  expect(r.text).toBe("key=[MASKED:api_key]");
+  expect(r.findings).toEqual([{ kind: "api_key" }]);
+});
+
 test("masks value but keeps label", () => {
   expect(maskSecrets("password: hunter2").text).toBe("password: [MASKED:password]");
   expect(maskSecrets("Пароль: qwerty").text).toBe("Пароль: [MASKED:password]");
