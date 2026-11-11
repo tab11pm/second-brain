@@ -3,9 +3,9 @@ import type { ImportEstimate, ProjectDto } from "@second-brain/plugin-sdk";
 import { Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
+import type { Draft } from "../../project-draft";
 import { qk } from "../../queries";
 import { ScreenState } from "../../state/ScreenState";
-import type { Draft } from "./wizard";
 
 const approx = (value: string) => ru["summary.approxValue"]!.replace("{value}", value);
 

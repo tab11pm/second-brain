@@ -24,6 +24,7 @@ export function createFakeCore(overrides: Partial<CoreClient> = {}): CoreClient 
     listSources: async () => [],
     listProjects: async () => [],
     listJobs: async () => [],
+    listTombstones: async () => [],
     listPlugins: async () => [],
     listInstallCandidates: async () => [],
     search: async () => ({ items: [], total: 0, cursor: null, hasMore: false }),
