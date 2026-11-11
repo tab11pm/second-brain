@@ -1,5 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { Agentation } from "agentation";
 import "@second-brain/ui/styles.css";
 import { App } from "./app/App";
 import { ru } from "./app/i18n/ru";
@@ -22,6 +23,10 @@ void bootDemo().then(
       root.render(
         <StrictMode>
           <App boot={boot} />
+          {/* Dev-only UI annotation toolbar; hidden from Playwright so e2e sees the real app. */}
+          {import.meta.env.DEV && !navigator.webdriver && (
+            <Agentation endpoint="http://localhost:4747" />
+          )}
         </StrictMode>,
       );
     } else {
