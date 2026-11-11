@@ -288,4 +288,27 @@ describe("search screen", () => {
     fireEvent.click(within(note.parentElement as HTMLElement).getByRole("button", { name: "Подтвердить" }));
     await waitFor(() => expect(confirmSupersedes).toHaveBeenCalledWith("a2"));
   });
+
+  it("picked project becomes a removable chip and filters the search", async () => {
+    const search = vi.fn<(q: SearchQuery) => Promise<SearchPage>>(async () => page([]));
+    renderWithApp(<Search />, {
+      core: createFakeCore({ search, listProjects: async () => [project()] }),
+      route: "/search?q=fts",
+    });
+    // The select stays disabled until the project list has loaded.
+    const trigger = await screen.findByRole("combobox", { name: "Проекты" });
+    await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Second Brain" }));
+    const chips = screen.getByRole("list", { name: "Проекты" });
+    expect(within(chips).getByText("Second Brain")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Найти" }));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ["p1"] })));
+    fireEvent.click(within(chips).getByRole("button", { name: "Убрать «Second Brain»" }));
+    expect(screen.queryByRole("list", { name: "Проекты" })).toBeNull();
+  });
 });

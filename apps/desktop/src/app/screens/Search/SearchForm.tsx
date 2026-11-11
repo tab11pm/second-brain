@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
+import { X } from "lucide-react";
 import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import {
+  Badge,
   Button,
-  Checkbox,
   Input,
   Label,
   Select,
@@ -41,7 +42,7 @@ export function SearchForm({
     <form
       role="search"
       aria-label={ru["search.form"]}
-      className="space-y-4"
+      className="space-y-4 rounded-md border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit({ ...draft, cursor: null, id: null });
@@ -55,24 +56,38 @@ export function SearchForm({
         </div>
       </div>
       <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-        <CheckGroup
-          legend={ru["search.filter.projects"]!}
+        <MultiSelect
+          label={ru["search.filter.projects"]!}
           options={projects.map((p) => ({ value: p.id, label: p.displayName }))}
           selected={draft.projects}
           onChange={(projects) => set({ projects })}
         />
-        <CheckGroup
-          legend={ru["search.filter.sources"]!}
+        <MultiSelect
+          label={ru["search.filter.sources"]!}
           options={sources.map((s) => ({ value: s.id, label: s.name }))}
           selected={draft.sources}
           onChange={(sources) => set({ sources })}
         />
-        <CheckGroup<Kind>
-          legend={ru["search.filter.kinds"]!}
-          options={KINDS.map((k) => ({ value: k, label: ru[`search.kind.${k}`]! }))}
-          selected={draft.kinds}
-          onChange={(kinds) => set({ kinds })}
-        />
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-kind`}>{ru["search.filter.kinds"]}</Label>
+          {/* One kind or all of them: an empty list searches every kind. */}
+          <Select
+            value={draft.kinds.length === 1 ? draft.kinds[0] : "all"}
+            onValueChange={(v) => set({ kinds: v === "all" ? [] : [v as Kind] })}
+          >
+            <SelectTrigger id={`${uid}-kind`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{ru["search.kind.all"]}</SelectItem>
+              {KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {ru[`search.kind.${k}`]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="space-y-1">
           <Label htmlFor={`${uid}-from`}>{ru["search.filter.from"]}</Label>
           <Input id={`${uid}-from`} type="date" value={draft.from} onChange={(e) => set({ from: e.target.value })} />
@@ -105,33 +120,57 @@ export function SearchForm({
   );
 }
 
-function CheckGroup<T extends string = string>({
-  legend,
+// Picking an option adds it as a chip and the select goes back to its placeholder.
+function MultiSelect({
+  label,
   options,
   selected,
   onChange,
 }: {
-  legend: string;
-  options: { value: T; label: string }[];
-  selected: T[];
-  onChange: (next: T[]) => void;
+  label: string;
+  options: { value: string; label: string }[];
+  selected: string[];
+  onChange: (next: string[]) => void;
 }) {
   const uid = useId();
+  const rest = options.filter((o) => !selected.includes(o.value));
   return (
-    <fieldset className="max-h-48 space-y-2 overflow-y-auto">
-      <legend className="text-sm font-medium">{legend}</legend>
-      {options.map((o, i) => (
-        <div key={o.value} className="flex items-center gap-2">
-          <Checkbox
-            id={`${uid}-${i}`}
-            checked={selected.includes(o.value)}
-            onCheckedChange={(on) =>
-              onChange(on === true ? [...selected, o.value] : selected.filter((v) => v !== o.value))
-            }
-          />
-          <Label htmlFor={`${uid}-${i}`}>{o.label}</Label>
-        </div>
-      ))}
-    </fieldset>
+    <div className="space-y-1">
+      <Label htmlFor={uid}>{label}</Label>
+      <Select value="" disabled={rest.length === 0} onValueChange={(v) => onChange([...selected, v])}>
+        <SelectTrigger id={uid} className="w-full">
+          <SelectValue placeholder={ru["search.filter.pick"]} />
+        </SelectTrigger>
+        <SelectContent>
+          {rest.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {selected.length > 0 && (
+        <ul aria-label={label} className="flex flex-wrap gap-1 pt-1">
+          {selected.map((v) => {
+            const name = options.find((o) => o.value === v)?.label ?? v;
+            return (
+              <li key={v}>
+                <Badge variant="secondary" className="overflow-visible">
+                  {name}
+                  <button
+                    type="button"
+                    aria-label={ru["search.filter.remove"]!.replace("{value}", name)}
+                    className="rounded-sm text-muted-foreground hover:text-foreground"
+                    onClick={() => onChange(selected.filter((s) => s !== v))}
+                  >
+                    <X aria-hidden="true" className="size-3" />
+                  </button>
+                </Badge>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
