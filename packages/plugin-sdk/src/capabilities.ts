@@ -1,0 +1,101 @@
+import type { ComponentType } from "react";
+import type { CoreClient } from "./api";
+import type { PluginContext } from "./context";
+import type { PluginManifest } from "./manifest";
+
+export interface DiscoveredSession {
+  externalId: string;
+  projectPath: string;
+  title: string | null;
+  lastActivityAt: string | null;
+  sizeBytes: number;
+  locator: string;
+}
+
+export interface SourceMessage {
+  externalId: string;
+  role: "user" | "assistant" | "tool" | "system";
+  order: number;
+  text: string;
+  eventAt: string | null;
+  toolName?: string;
+}
+
+export interface SourceIssue {
+  kind: "unknown_format" | "incomplete_record" | "access_denied" | "truncated";
+  locator: string;
+  detail: string;
+}
+
+export interface ChangePage {
+  messages: SourceMessage[];
+  cursor: string;
+  hasMore: boolean;
+  issues: SourceIssue[];
+}
+
+export interface SourceDiagnostic {
+  status: "ok" | "not_found" | "access_denied" | "unknown_format";
+  message: string;
+  expected: string;
+}
+
+export interface ConnectorCapability {
+  parserVersion: string;
+  formats: string[];
+  defaultRoots(platform: "linux" | "win32"): string[];
+  discover(ctx: PluginContext, root: string): Promise<DiscoveredSession[]>;
+  readChanges(
+    ctx: PluginContext,
+    req: { locator: string; cursor: string | null },
+    signal: AbortSignal,
+  ): Promise<ChangePage>;
+  diagnose(ctx: PluginContext, root: string): Promise<SourceDiagnostic>;
+}
+
+export interface ProviderConfig {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  timeoutMs: number;
+  maxInputChars: number;
+}
+
+export interface GenerateResult {
+  output: unknown;
+  usage: { inputTokens: number; outputTokens: number } | null;
+}
+
+export interface LlmProviderCapability {
+  testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
+  generate(
+    ctx: PluginContext,
+    cfg: ProviderConfig,
+    req: { system: string; user: string; jsonSchema: object },
+    signal: AbortSignal,
+  ): Promise<GenerateResult>;
+}
+
+export interface UiPageProps {
+  core: CoreClient;
+  pluginId: string;
+}
+
+// The route is always /p/<pluginId>.
+export interface UiPageCapability {
+  navLabel: string;
+  Component: ComponentType<UiPageProps>;
+}
+
+export interface PluginModule {
+  manifest: PluginManifest;
+  activate?(ctx: PluginContext): void | Promise<void>;
+  dispose?(): void | Promise<void>;
+  connector?: ConnectorCapability;
+  llmProvider?: LlmProviderCapability;
+  uiPage?: UiPageCapability;
+}
+
+export function definePlugin(m: PluginModule): PluginModule {
+  return m;
+}

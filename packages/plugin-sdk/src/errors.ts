@@ -1,0 +1,32 @@
+export interface SerializedError {
+  code: string;
+  message: string;
+  retryable: boolean;
+  details?: Record<string, unknown>;
+}
+
+export class SbError extends Error {
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly details?: Record<string, unknown>;
+
+  constructor(e: SerializedError) {
+    super(e.message);
+    this.name = "SbError";
+    this.code = e.code;
+    this.retryable = e.retryable;
+    this.details = e.details;
+  }
+
+  toJSON(): SerializedError {
+    const out: SerializedError = { code: this.code, message: this.message, retryable: this.retryable };
+    if (this.details !== undefined) out.details = this.details;
+    return out;
+  }
+}
+
+// Unknown errors never leak their message to the UI or plugins.
+export function toSerializedError(e: unknown): SerializedError {
+  if (e instanceof SbError) return e.toJSON();
+  return { code: "internal", message: "Внутренняя ошибка", retryable: false };
+}
