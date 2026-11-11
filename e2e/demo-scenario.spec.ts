@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// SPEC §12.3 walked through in the browser. Steps 6-10 are appended to this same test later.
+// SPEC §12.3 walked through in the browser, steps 1-10 in one test: each step builds on the state the previous one left.
 // atlas-api is in both sources: until an explicit merge (PRJ-03) it is one row per source.
 const CODEX = "Codex (демо)";
 const CLAUDE = "Claude Code (демо)";
@@ -157,5 +157,101 @@ test("demo scenario 12.3", async ({ page }) => {
     await page.getByRole("link", { name: "Поиск" }).click();
     await search(page, "биллинга");
     await expect(page.getByText("Совпадений не найдено")).toBeVisible();
+  });
+
+  await test.step("6. provider error: auth_failed in the status; key restored; retry clears the errors", async () => {
+    const errors = page.getByRole("region", { name: "Последние ошибки" });
+    await page.getByRole("switch", { name: "Ошибка ключа (демо)" }).click();
+    await page.getByRole("button", { name: "Добавить новые сообщения (демо)" }).click();
+    await page.getByRole("link", { name: "Состояние" }).click();
+    await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+    await expect(errors.getByRole("listitem").filter({ hasText: "auth_failed" })).toBeVisible();
+
+    // Import and search keep working while the provider fails.
+    await page.getByRole("link", { name: "Поиск" }).click();
+    await search(page, "ERR_CONNECTION_REFUSED");
+    await expect(page.getByRole("status").filter({ hasText: /^Найдено: [1-9]/ })).toBeVisible();
+
+    await page.getByRole("switch", { name: "Ошибка ключа (демо)" }).click();
+    await page.getByRole("link", { name: "Модель" }).click();
+    await page.getByLabel("API-ключ").fill("demo-key");
+    // The transmission warning was accepted in step 4, so the save goes straight through.
+    await page.getByRole("button", { name: "Сохранить настройки" }).click();
+    await expect(page.getByText("Настроена", { exact: true })).toBeVisible();
+
+    await page.getByRole("link", { name: "Состояние" }).click();
+    await page.getByRole("button", { name: "Повторить ошибочные" }).click();
+    await expect(errors.getByText("Ошибок нет")).toBeVisible();
+  });
+
+  await test.step("7. keyboard: disable the dashboard; base screens and search still work", async () => {
+    await page.getByRole("link", { name: "Плагины" }).click();
+    const dashboard = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Обзор", exact: true }) });
+    const disable = dashboard.getByRole("button", { name: "Отключить: Обзор" });
+    await tabTo(page, disable, 80);
+    await page.keyboard.press("Enter");
+    await expect(dashboard).toContainText("Отключён");
+    await expect(page.getByRole("link", { name: "Обзор", exact: true })).toHaveCount(0);
+
+    await tabTo(page, page.getByRole("link", { name: "Поиск" }), 80);
+    await page.keyboard.press("Enter");
+    await search(page, "ERR_CONNECTION_REFUSED");
+    await expect(page.getByRole("status").filter({ hasText: /^Найдено: [1-9]/ })).toBeVisible();
+  });
+
+  await test.step("8. install the example UI plugin; the incompatible example is refused", async () => {
+    await page.getByRole("link", { name: "Плагины" }).click();
+    await page.getByRole("button", { name: "Установить из папки (Демо)" }).click();
+    await page.getByRole("button", { name: "Пример: JSON-сессии" }).click();
+    await expect(page.getByText("Плагин — доверенный код без изоляции", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Установить", exact: true }).click();
+    await expect(page.getByText("Плагин установлен (демо)")).toBeVisible();
+
+    await page.getByRole("link", { name: "Статистика" }).click();
+    await expect(page.locator("dt", { hasText: "Проекты" }).locator("xpath=following-sibling::dd[1]")).toHaveText(/^[1-9]\d*$/);
+    await expect(page.locator("dt", { hasText: "Карточки" }).locator("xpath=following-sibling::dd[1]")).toHaveText(/^[1-9]\d*$/);
+
+    await page.getByRole("link", { name: "Плагины" }).click();
+    await page.getByRole("button", { name: "Установить из папки (Демо)" }).click();
+    await page.getByRole("button", { name: "Пример: несовместимый плагин" }).click();
+    await expect(page.getByText(/^Несовместим:/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Установить", exact: true })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("link", { name: "Статистика" })).toBeVisible();
+  });
+
+  await test.step("9. MCP sandbox: search returns a bounded response with provenance", async () => {
+    await page.getByRole("link", { name: "MCP" }).click();
+    await expect(page.getByRole("combobox", { name: "Инструмент" })).toHaveText("search");
+    await page.getByLabel("Текст запроса").fill("ERR_CONNECTION_REFUSED");
+    await page.getByRole("button", { name: "Выполнить (Демо)" }).click();
+    const response = page.locator("pre", { hasText: '"schemaVersion": 1' });
+    await expect(response).toContainText('"provenance"');
+  });
+
+  await test.step("10. data: backup, restore from the file, safety backup, reset to first run", async () => {
+    await page.getByRole("link", { name: "Данные" }).click();
+    const backupReady = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Создать backup" }).click();
+    const backup = await backupReady;
+    const backupPath = test.info().outputPath("backup.json");
+    await backup.saveAs(backupPath);
+
+    await page.getByLabel("Восстановить из файла").setInputFiles(backupPath);
+    const safetyBackupReady = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Заменить данные" }).click();
+    await safetyBackupReady;
+    await expect(page.getByRole("status").filter({ hasText: "Данные восстановлены" })).toContainText("Очередь на паузе");
+
+    await page.getByRole("link", { name: "Поиск" }).click();
+    await search(page, "ERR_CONNECTION_REFUSED");
+    await expect(page.getByRole("status").filter({ hasText: /^Найдено: [1-9]/ })).toBeVisible();
+
+    await page.getByRole("link", { name: "Данные" }).click();
+    await page.getByRole("region", { name: "Демо-данные" }).getByRole("button", { name: "Сбросить демо" }).click();
+    await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+    await expect(page).toHaveURL(/\/welcome$/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/welcome$/);
   });
 });
