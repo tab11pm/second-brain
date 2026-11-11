@@ -10,3 +10,6 @@ export type { JobEvent } from "./jobs/machine";
 export { tokenize } from "./search/tokenize";
 export { combineScore, ageInDays } from "./search/rank";
 export { searchRecords } from "./search/search";
+export { discoverSource } from "./import/discover";
+export { importSession, DEFAULT_MAX_INPUT_CHARS } from "./import/import-session";
+export { enqueueImports, nextSyncAt, DEFAULT_SYNC_INTERVAL_MS } from "./import/schedule";
