@@ -139,7 +139,7 @@ export const ru: Record<string, string> = {
   "project.recent": "Недавняя активность:",
   "project.dateUnknown": "дата неизвестна",
   "project.noPath": "путь неизвестен",
-  "project.sources": "Источников:",
+  "project.sources": "Источник:",
   "unit.kb": "КБ",
   "unit.mb": "МБ",
   "period.intro": "Период и исключения действуют только на выбранные проекты.",
