@@ -360,6 +360,7 @@ export const ru: Record<string, string> = {
   "plugin.page.plugins": "Перейти к плагинам",
   "mcp.status.title": "Статус (демо)",
   "mcp.host": "MCP host: работает (демо)",
+  "mcp.host.stopped": "MCP host: остановлен — приложение закрыто (демо)",
   "mcp.bridge": "Bridge stdio: имитация (демо)",
   "mcp.closed": "Приложение закрыто — bridge сообщает, что нужно запустить Second Brain",
   "mcp.closed.toggle": "Приложение закрыто (Демо)",

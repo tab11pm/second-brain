@@ -46,6 +46,8 @@ describe("mcp screen", () => {
     renderMcp(call);
     fireEvent.click(screen.getByRole("switch", { name: "Приложение закрыто (Демо)" }));
     expect(screen.getByText("Приложение закрыто — bridge сообщает, что нужно запустить Second Brain")).toBeTruthy();
+    expect(screen.getByText("MCP host: остановлен — приложение закрыто (демо)")).toBeTruthy();
+    expect(screen.queryByText("MCP host: работает (демо)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Выполнить (Демо)" }));
     expect(await screen.findByText("Ядро демо недоступно в этой вкладке.")).toBeTruthy();
     expect(screen.getByText("core_unavailable")).toBeTruthy();

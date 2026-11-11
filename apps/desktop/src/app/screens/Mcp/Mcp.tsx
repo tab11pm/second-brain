@@ -27,7 +27,7 @@ function McpStatus({ closed, onClosedChange }: { closed: boolean; onClosedChange
       <h2 id={`${uid}-title`} className="font-semibold">
         {ru["mcp.status.title"]}
       </h2>
-      <p>{ru["mcp.host"]}</p>
+      <p>{closed ? ru["mcp.host.stopped"] : ru["mcp.host"]}</p>
       <p>{ru["mcp.bridge"]}</p>
       {closed && <p role="status">{ru["mcp.closed"]}</p>}
       <div className="flex items-center gap-2">
