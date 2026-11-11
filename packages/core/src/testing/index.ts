@@ -1,1 +1,1 @@
-export {};
+export { runRepositoryContract } from "./repository-contract";
