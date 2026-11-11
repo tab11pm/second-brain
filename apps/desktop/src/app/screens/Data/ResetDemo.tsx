@@ -1,0 +1,52 @@
+import { useMutation } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
+} from "@second-brain/ui";
+import { useSimulator } from "../../core-context";
+import { ru } from "../../i18n/ru";
+import { errorText } from "../../state/error-text";
+
+// The reset clears the onboarding flag, so the first-run page is where the user goes next.
+export function ResetDemo() {
+  const simulator = useSimulator();
+  const navigate = useNavigate();
+  const reset = useMutation({
+    mutationFn: () => simulator.resetDemo(),
+    onSuccess: () => navigate("/welcome"),
+  });
+  return (
+    <section aria-labelledby="data-demo" className="space-y-3">
+      <h2 id="data-demo" className="font-semibold">
+        {ru["data.demo.title"]}
+      </h2>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive" disabled={reset.isPending}>
+            {ru["demo.reset"]}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{ru["demo.reset.title"]}</AlertDialogTitle>
+            <AlertDialogDescription>{ru["demo.reset.body"]}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{ru["demo.cancel"]}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => reset.mutate()}>{ru["demo.reset.confirm"]}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {reset.isError && <p role="alert">{errorText(reset.error)}</p>}
+    </section>
+  );
+}
