@@ -11,10 +11,13 @@ import { Search } from "./screens/Search/Search";
 import { Status } from "./screens/Status/Status";
 import { Welcome } from "./screens/Welcome/Welcome";
 
-// Until the first run is done, every route except Welcome goes to Welcome.
+// Until the first run is done, every route except Welcome goes to Welcome. Once it is done, Welcome
+// goes to Status: the wizard resets the unconfirmed selection, which must never run for an onboarded user.
 function OnboardingGuard() {
   const { pathname } = useLocation();
-  if (pathname !== "/welcome" && !isOnboarded()) return <Navigate to="/welcome" replace />;
+  const onboarded = isOnboarded();
+  if (pathname === "/welcome") return onboarded ? <Navigate to="/status" replace /> : <Outlet />;
+  if (!onboarded) return <Navigate to="/welcome" replace />;
   return <Outlet />;
 }
 
