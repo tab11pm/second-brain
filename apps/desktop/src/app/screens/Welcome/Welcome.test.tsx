@@ -168,4 +168,15 @@ describe("first-run wizard", () => {
     expect(((await screen.findByLabelText("Модель")) as HTMLInputElement).value).toBe("demo-model");
     expect(((await screen.findByLabelText("API-ключ")) as HTMLInputElement).value).toBe("");
   });
+
+  it("onboarded user opening /welcome is sent to status and keeps selection", async () => {
+    const updateProjectSelection = vi.fn(async () => {});
+    const core = wizardCore({
+      listProjects: async () => [project("a", { selected: true })],
+      updateProjectSelection,
+    });
+    renderWithApp(<Routes>{appRouteElements}</Routes>, { core, onboarded: true, route: "/welcome" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Состояние" })).toBeTruthy();
+    expect(updateProjectSelection).not.toHaveBeenCalled();
+  });
 });
