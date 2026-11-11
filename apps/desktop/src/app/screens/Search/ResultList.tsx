@@ -22,7 +22,7 @@ export function ResultList({
   return (
     <div className="space-y-4">
       <p role="status">{ru["search.total"]!.replace("{n}", String(page.total))}</p>
-      <ol className="space-y-4">
+      <ol className="space-y-3">
         {page.items.map((hit) => (
           <ResultItem
             key={`${hit.kind}-${hit.id}`}
@@ -54,7 +54,7 @@ function ResultItem({
   to: To;
 }) {
   return (
-    <li className="space-y-1 border-b pb-4">
+    <li className="space-y-1 rounded-md border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Link to={to} className="font-medium underline underline-offset-4">
           {hit.title}

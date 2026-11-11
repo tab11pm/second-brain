@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CirclePause, CirclePlay, Info } from "lucide-react";
 import type { CoreClient, CoreStatus, JobDto } from "@second-brain/plugin-sdk";
 import { Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
@@ -21,7 +22,10 @@ export function Status() {
       <h1 ref={ref} tabIndex={-1}>
         {ru["nav.status"]}
       </h1>
-      <p>{ru["status.demo"]}</p>
+      <p className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground">
+        <Info aria-hidden="true" className="size-4 shrink-0" />
+        {ru["status.demo"]}
+      </p>
       <ScreenState query={status}>
         <ScreenState query={jobs}>
           {status.data && jobs.data && <Body status={status.data} jobs={jobs.data} />}
@@ -48,27 +52,38 @@ function Body({ status, jobs }: { status: CoreStatus; jobs: JobDto[] }) {
       : new Date(status.lastImportAt).toLocaleString("ru-RU");
   return (
     <div className="space-y-6">
-      <p>{status.paused ? ru["status.queue.paused"] : ru["status.queue.running"]}</p>
-      <p>{ru["status.lastImport"]!.replace("{value}", lastImport)}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={act.isPending}
-          onClick={() => act.mutate((c) => (status.paused ? c.resumeQueue() : c.pauseQueue()))}
-        >
-          {status.paused ? ru["status.resume"] : ru["status.pause"]}
-        </Button>
-        <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.cancelQueued())}>
-          {ru["status.cancelQueued"]}
-        </Button>
-        <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.cancelRunning())}>
-          {ru["status.cancelRunning"]}
-        </Button>
-        <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.retryFailed())}>
-          {ru["status.retryFailed"]}
-        </Button>
-        <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.runSync())}>
-          {ru["status.runSync"]}
-        </Button>
+      <div className="space-y-4 rounded-md border bg-card p-4">
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            {status.paused ? (
+              <CirclePause aria-hidden="true" className="size-5" />
+            ) : (
+              <CirclePlay aria-hidden="true" className="size-5" />
+            )}
+            {status.paused ? ru["status.queue.paused"] : ru["status.queue.running"]}
+          </p>
+          <p className="text-sm text-muted-foreground">{ru["status.lastImport"]!.replace("{value}", lastImport)}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={act.isPending}
+            onClick={() => act.mutate((c) => (status.paused ? c.resumeQueue() : c.pauseQueue()))}
+          >
+            {status.paused ? ru["status.resume"] : ru["status.pause"]}
+          </Button>
+          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.cancelQueued())}>
+            {ru["status.cancelQueued"]}
+          </Button>
+          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.cancelRunning())}>
+            {ru["status.cancelRunning"]}
+          </Button>
+          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.retryFailed())}>
+            {ru["status.retryFailed"]}
+          </Button>
+          <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate((c) => c.runSync())}>
+            {ru["status.runSync"]}
+          </Button>
+        </div>
       </div>
       {act.isError && <p role="alert">{errorText(act.error)}</p>}
       <Stages status={status} jobs={jobs} />
@@ -79,7 +94,7 @@ function Body({ status, jobs }: { status: CoreStatus; jobs: JobDto[] }) {
 
 function LastErrors({ errors }: { errors: CoreStatus["lastErrors"] }) {
   return (
-    <section aria-labelledby="status-errors" className="space-y-2">
+    <section aria-labelledby="status-errors" className="space-y-2 rounded-md border bg-card p-4">
       <h2 id="status-errors" className="font-semibold">
         {ru["status.errors.title"]}
       </h2>

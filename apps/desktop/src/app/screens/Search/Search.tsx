@@ -39,7 +39,7 @@ export function Search() {
       </h1>
       <SearchForm params={params} projects={projects.data ?? []} sources={sources.data ?? []} onSubmit={apply} />
       {!hasText ? (
-        <p>{ru["search.hint.empty"]}</p>
+        <p className="rounded-md border bg-card p-4 text-muted-foreground">{ru["search.hint.empty"]}</p>
       ) : (
         <ScreenState
           query={search}

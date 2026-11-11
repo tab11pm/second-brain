@@ -25,7 +25,7 @@ export function ResetDemo() {
     onSuccess: () => navigate("/welcome"),
   });
   return (
-    <section aria-labelledby="data-demo" className="space-y-3">
+    <section aria-labelledby="data-demo" className="space-y-3 rounded-md border bg-card p-4">
       <h2 id="data-demo" className="font-semibold">
         {ru["data.demo.title"]}
       </h2>

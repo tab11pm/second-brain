@@ -46,7 +46,7 @@ function SourceRow({ source }: { source: SourceDto }) {
   const error = applyPath.error ?? sync.error;
 
   return (
-    <li className="space-y-3 rounded-md border p-4">
+    <li className="space-y-3 rounded-md border bg-card p-4">
       <p className="font-medium">{source.name}</p>
       <p className="text-sm">
         {ru["sources.root"]} <code>{source.root}</code>

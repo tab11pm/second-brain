@@ -33,7 +33,7 @@ export function Stages({ status, jobs }: { status: CoreStatus; jobs: JobDto[] })
 
 function Stage({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="space-y-3 rounded-md border p-4">
+    <section aria-labelledby={id} className="space-y-3 rounded-md border bg-card p-4">
       <h2 id={id} className="font-semibold">
         {title}
       </h2>

@@ -144,7 +144,7 @@ function ProviderFields({
 
   return (
     <>
-      <form onSubmit={submit} noValidate className="max-w-xl space-y-5">
+      <form onSubmit={submit} noValidate className="max-w-xl space-y-5 rounded-md border bg-card p-4">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <Label htmlFor={`${id}-baseUrl`}>{ru["provider.baseUrl"]}</Label>

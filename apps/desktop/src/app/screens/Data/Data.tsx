@@ -17,7 +17,7 @@ export function Data() {
       <h1 ref={ref} tabIndex={-1}>
         {ru["nav.data"]}
       </h1>
-      <section aria-labelledby="data-backup" className="space-y-3">
+      <section aria-labelledby="data-backup" className="space-y-3 rounded-md border bg-card p-4">
         <h2 id="data-backup" className="font-semibold">
           {ru["data.backup.title"]}
         </h2>
@@ -26,7 +26,7 @@ export function Data() {
         <SaveButton label={ru["data.backup.create"]!} save={() => core.createBackup()} />
       </section>
       <Restore />
-      <section aria-labelledby="data-export" className="space-y-3">
+      <section aria-labelledby="data-export" className="space-y-3 rounded-md border bg-card p-4">
         <h2 id="data-export" className="font-semibold">
           {ru["data.export.title"]}
         </h2>

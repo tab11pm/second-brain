@@ -65,6 +65,9 @@
   body {
     @apply bg-background text-foreground;
   }
+  h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
   /* Components never remove the outline, so keyboard focus always shows. */
   :focus-visible {
     outline: 2px solid var(--ring);

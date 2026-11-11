@@ -25,7 +25,7 @@ export function McpSandbox({ closed }: { closed: boolean }) {
   };
 
   return (
-    <section aria-labelledby={`${uid}-title`} className="space-y-4">
+    <section aria-labelledby={`${uid}-title`} className="space-y-4 rounded-md border bg-card p-4">
       <h2 id={`${uid}-title`} className="font-semibold">
         {ru["mcp.sandbox.title"]}
       </h2>

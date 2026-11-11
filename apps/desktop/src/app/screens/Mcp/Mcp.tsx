@@ -23,7 +23,7 @@ export function Mcp() {
 function McpStatus({ closed, onClosedChange }: { closed: boolean; onClosedChange: (next: boolean) => void }) {
   const uid = useId();
   return (
-    <section aria-labelledby={`${uid}-title`} className="space-y-2">
+    <section aria-labelledby={`${uid}-title`} className="space-y-2 rounded-md border bg-card p-4">
       <h2 id={`${uid}-title`} className="font-semibold">
         {ru["mcp.status.title"]}
       </h2>
