@@ -22,6 +22,7 @@ import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 
 const WARNING_KEY = "sb-cloud-warning-accepted";
+const DEMO_BASE_URL = "https://demo.invalid/v1";
 
 // Blocked storage means the warning is asked again next time, which is the safe side.
 function warningAccepted(): boolean {
@@ -53,7 +54,7 @@ interface FormState {
 
 function formFrom(s: ProviderSettingsDto): FormState {
   return {
-    baseUrl: s.baseUrl,
+    baseUrl: s.baseUrl === "" ? DEMO_BASE_URL : s.baseUrl,
     model: s.model,
     timeoutMs: String(s.timeoutMs),
     maxInputChars: String(s.maxInputChars),
