@@ -35,18 +35,20 @@ export function createFakeCore(overrides: Partial<CoreClient> = {}): CoreClient 
 
 const FLAGS: DemoFlags = { keyError: false, offline: false, parserError: false, speed: 1 };
 
-export function createFakeSimulator(): Simulator {
+export function createFakeSimulator(overrides: Partial<Simulator> = {}): Simulator {
   return {
     flags: () => FLAGS,
     setFlag: () => {},
     addNewMessages: async () => {},
     addNewProject: async () => {},
     resetDemo: async () => {},
+    ...overrides,
   };
 }
 
 export interface AppOptions {
   core?: CoreClient;
+  simulator?: Partial<Simulator>;
   route?: string;
   uiPlugins?: PluginModule[];
   onboarded?: boolean;
@@ -60,7 +62,7 @@ export function renderWithApp(ui: ReactNode, o: AppOptions = {}) {
   const boot = {
     status: "ready",
     core: o.core ?? createFakeCore(),
-    simulator: createFakeSimulator(),
+    simulator: createFakeSimulator(o.simulator),
     uiPlugins: o.uiPlugins ?? [],
     mcp: { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")), ...o.mcp },
   } as unknown as ReadyBoot;
