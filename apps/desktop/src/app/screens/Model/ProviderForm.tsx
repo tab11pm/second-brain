@@ -23,6 +23,8 @@ import { ScreenState } from "../../state/ScreenState";
 
 const WARNING_KEY = "sb-cloud-warning-accepted";
 const DEMO_BASE_URL = "https://demo.invalid/v1";
+// The demo provider serves this one model (fake-llm /models); the form cannot be saved with an empty model.
+const DEMO_MODEL = "demo-model";
 
 // Blocked storage means the warning is asked again next time, which is the safe side.
 function warningAccepted(): boolean {
@@ -55,7 +57,7 @@ interface FormState {
 function formFrom(s: ProviderSettingsDto): FormState {
   return {
     baseUrl: s.baseUrl === "" ? DEMO_BASE_URL : s.baseUrl,
-    model: s.model,
+    model: s.model === "" ? DEMO_MODEL : s.model,
     timeoutMs: String(s.timeoutMs),
     maxInputChars: String(s.maxInputChars),
     tokenLimit: s.tokenLimit === null ? "" : String(s.tokenLimit),

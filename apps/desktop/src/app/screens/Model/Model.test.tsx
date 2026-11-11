@@ -37,6 +37,14 @@ describe("model screen", () => {
     await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledTimes(1));
   });
 
+  it("model field is prefilled with the demo model when none is saved", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => ({ ...SETTINGS, model: "", baseUrl: "" }), getUsage: async () => USAGE }),
+    });
+    expect(await screen.findByLabelText("Модель")).toHaveProperty("value", "demo-model");
+    expect(screen.getByLabelText("Базовый URL")).toHaveProperty("value", "https://demo.invalid/v1");
+  });
+
   it("key field never prefilled after reload", async () => {
     renderWithApp(<Model />, {
       core: createFakeCore({
