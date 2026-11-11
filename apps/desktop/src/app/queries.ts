@@ -17,6 +17,7 @@ export const qk = {
   discovery: ["discovery"] as const,
   estimate: ["estimate"] as const,
   usage: ["usage"] as const,
+  tombstones: ["tombstones"] as const,
   search: (q: SearchQuery) => ["search", q] as const,
   record: (id: string) => ["record", id] as const,
   excerpt: (id: string) => ["excerpt", id] as const,

@@ -2,9 +2,10 @@ import { useId } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ProjectDto } from "@second-brain/plugin-sdk";
 import { Checkbox, Label } from "@second-brain/ui";
+import { formatActivity } from "../../format";
 import { ru } from "../../i18n/ru";
+import type { Draft } from "../../project-draft";
 import { ScreenState } from "../../state/ScreenState";
-import { formatActivity, type Draft } from "./wizard";
 
 export function ProjectsStep({
   query,

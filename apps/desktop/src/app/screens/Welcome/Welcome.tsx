@@ -5,6 +5,7 @@ import type { ProjectDto } from "@second-brain/plugin-sdk";
 import { Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
+import { draftFrom, toSelection, type Draft } from "../../project-draft";
 import { markOnboarded } from "../../onboarding";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
@@ -15,7 +16,7 @@ import { PeriodStep } from "./PeriodStep";
 import { ProjectsStep } from "./ProjectsStep";
 import { SourcesStep } from "./SourcesStep";
 import { SummaryStep } from "./SummaryStep";
-import { discover, draftFrom, toSelection, type Draft } from "./wizard";
+import { discover } from "./wizard";
 
 type Step = 1 | 2 | 3 | 4 | 5;
 const LAST_STEP = 5;
