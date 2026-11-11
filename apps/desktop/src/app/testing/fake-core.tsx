@@ -50,6 +50,7 @@ export interface AppOptions {
   route?: string;
   uiPlugins?: PluginModule[];
   onboarded?: boolean;
+  mcp?: Partial<ReadyBoot["mcp"]>;
 }
 
 // Renders `ui` inside the same providers the app uses, at `route`, with a fake core.
@@ -61,7 +62,7 @@ export function renderWithApp(ui: ReactNode, o: AppOptions = {}) {
     core: o.core ?? createFakeCore(),
     simulator: createFakeSimulator(),
     uiPlugins: o.uiPlugins ?? [],
-    mcp: { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")) },
+    mcp: { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")), ...o.mcp },
   } as unknown as ReadyBoot;
   return render(
     <QueryClientProvider client={createQueryClient()}>
