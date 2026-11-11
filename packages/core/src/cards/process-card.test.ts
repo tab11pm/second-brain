@@ -308,4 +308,58 @@ describe("processCardJob", () => {
     expect(d.atoms.find((a) => a.id === "a-old")).toMatchObject({ supersedesAtomId: null, confirmationStatus: null });
     expect(d.cards.map((c) => c.id)).toContain("k-old");
   });
+
+  test("rejected output still records usage", async () => {
+    const repo = createMemoryRepository();
+    await seed(repo);
+    await processCardJob(deps(repo, createFakeProvider({ output: OUTPUT })), cardJob(), signal);
+    const before = await repo.dump();
+    const bad = { cards: [{ ...OUTPUT.cards[0]!, atoms: [{ type: "fact", text: "x", refs: ["m:zzz"] }] }] };
+
+    await expect(
+      processCardJob(deps(repo, createFakeProvider({ output: bad, usage: { inputTokens: 10, outputTokens: 5 } })), cardJob(), signal),
+    ).rejects.toMatchObject({ code: "invalid_references" });
+
+    const after = await repo.dump();
+    expect(after.cards).toEqual(before.cards);
+    expect(after.atoms).toEqual(before.atoms);
+    expect(after.usage).toEqual([expect.objectContaining({ inputTokens: 10, outputTokens: 5 })]);
+  });
+
+  test("aborted after response records usage, publishes nothing", async () => {
+    const repo = createMemoryRepository();
+    await seed(repo);
+    const controller = new AbortController();
+    const provider: LlmProviderCapability = {
+      async testConnection() {},
+      async generate() {
+        controller.abort();
+        return { output: OUTPUT, usage: { inputTokens: 7, outputTokens: 3 } };
+      },
+    };
+
+    await processCardJob(deps(repo, provider), cardJob(), controller.signal);
+
+    const d = await repo.dump();
+    expect(d.cards).toHaveLength(0);
+    expect(d.usage).toEqual([expect.objectContaining({ inputTokens: 7, outputTokens: 3 })]);
+  });
+
+  test("dropped result still records usage", async () => {
+    const repo = createMemoryRepository();
+    await seed(repo);
+    const provider: LlmProviderCapability = {
+      async testConnection() {},
+      async generate() {
+        await repo.write((tx) => tx.delete("sessions", "s1"));
+        return { output: OUTPUT, usage: { inputTokens: 4, outputTokens: 2 } };
+      },
+    };
+
+    await processCardJob(deps(repo, provider), cardJob(), signal);
+
+    const d = await repo.dump();
+    expect(d.cards).toHaveLength(0);
+    expect(d.usage).toEqual([expect.objectContaining({ inputTokens: 4, outputTokens: 2 })]);
+  });
 });

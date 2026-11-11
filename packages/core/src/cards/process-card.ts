@@ -1,7 +1,7 @@
 import type { LlmProviderCapability, PluginContext, ProviderConfig, Tariff } from "@second-brain/plugin-sdk";
 import type { Repository } from "../repository";
-import type { AtomRow, CardRow, JobRow } from "../rows";
-import { parseCardOutput } from "./output";
+import type { AtomRow, CardRow, JobRow, UsageRow } from "../rows";
+import { parseCardOutput, type CardOutput } from "./output";
 import { buildCardPrompt, PROCESSOR_VERSION, PROMPT_VERSION } from "./prompt";
 
 export interface CardDeps {
@@ -52,8 +52,43 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
     buildCardPrompt(session, projectName, msgs),
     signal,
   );
-  if (signal.aborted) return;
-  const output = parseCardOutput(result.output, new Set(chunk.refs.map((r) => r.messageId)));
+  // Usage is recorded whenever the provider reported it, including rejected or dropped results (LLM-04, LLM-06).
+  const at = deps.now().toISOString();
+  const usage = result.usage;
+  const usageRow: UsageRow | null =
+    usage === null
+      ? null
+      : {
+          id: crypto.randomUUID(),
+          jobId: job.id,
+          providerId: deps.ctx.pluginId,
+          model: deps.config.model,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          cost: tariff
+            ? {
+                amount: (usage.inputTokens / 1e6) * tariff.inputPer1M + (usage.outputTokens / 1e6) * tariff.outputPer1M,
+                currency: tariff.currency,
+              }
+            : null,
+          priceSource: tariff ? "tariff" : null,
+          at,
+        };
+  const recordUsage = async (): Promise<void> => {
+    if (usageRow) await deps.repo.write((tx) => tx.put("usage", usageRow));
+  };
+
+  if (signal.aborted) {
+    await recordUsage();
+    return;
+  }
+  let output: CardOutput;
+  try {
+    output = parseCardOutput(result.output, new Set(chunk.refs.map((r) => r.messageId)));
+  } catch (e) {
+    await recordUsage();
+    throw e;
+  }
 
   const priorAtomIds = new Map<string, string>();
   for (const a of atoms) {
@@ -61,7 +96,6 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
     if (!priorAtomIds.has(key)) priorAtomIds.set(key, a.id);
   }
 
-  const at = deps.now().toISOString();
   const cards: CardRow[] = [];
   const newAtoms: AtomRow[] = [];
   for (const card of output.cards) {
@@ -98,30 +132,9 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
     }
   }
 
-  const usage = result.usage;
-  const usageRow =
-    usage === null
-      ? null
-      : {
-          id: crypto.randomUUID(),
-          jobId: job.id,
-          providerId: deps.ctx.pluginId,
-          model: deps.config.model,
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-          cost: tariff
-            ? {
-                amount: (usage.inputTokens / 1e6) * tariff.inputPer1M + (usage.outputTokens / 1e6) * tariff.outputPer1M,
-                currency: tariff.currency,
-              }
-            : null,
-          priceSource: tariff ? ("tariff" as const) : null,
-          at,
-        };
-
-  if (signal.aborted) return;
   // A late answer is dropped unless the chunk, its session and its messages are still the ones it was made for.
   await deps.repo.write(async (tx) => {
+    if (usageRow) await tx.put("usage", usageRow);
     const current = await tx.get("chunks", chunk.id);
     if (!current || current.generation !== chunk.generation || current.inputHash !== chunk.inputHash) return;
     if (!(await tx.get("sessions", session.id))) return;
