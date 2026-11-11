@@ -1,1 +1,112 @@
-export {};
+import {
+  definePlugin,
+  SbError,
+  type LlmProviderCapability,
+  type PluginContext,
+  type PluginManifest,
+  type ProviderConfig,
+} from "@second-brain/plugin-sdk";
+
+const manifest: PluginManifest = {
+  id: "openai-compatible",
+  name: "OpenAI-совместимый провайдер",
+  version: "0.1.0",
+  apiVersionRange: "^1.0.0",
+  description: "Встроенный провайдер протокола chat/completions с JSON-схемой ответа. Совместимость с произвольными endpoint не обещается.",
+  author: "Second Brain",
+  license: "MIT",
+  capabilities: ["llm-provider"],
+  entries: { backend: "src/index.ts" },
+};
+
+interface ChatResponse {
+  choices?: { message?: { content?: unknown } }[];
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+}
+
+function invalidOutput(): SbError {
+  return new SbError({ code: "invalid_output", message: "Ответ провайдера не похож на JSON", retryable: true });
+}
+
+// Maps HTTP and transport failures to SbError. The caller's own abort is rethrown unchanged.
+async function send(
+  ctx: PluginContext,
+  cfg: ProviderConfig,
+  signal: AbortSignal,
+  path: string,
+  init: { method: "GET" | "POST"; body?: string },
+): Promise<Response> {
+  const timeout = AbortSignal.timeout(cfg.timeoutMs);
+  const headers: Record<string, string> = { authorization: `Bearer ${cfg.apiKey}` };
+  if (init.body !== undefined) headers["content-type"] = "application/json";
+  let res: Response;
+  try {
+    res = await ctx.fetch(`${cfg.baseUrl.replace(/\/+$/, "")}${path}`, {
+      method: init.method,
+      headers,
+      body: init.body,
+      signal: AbortSignal.any([signal, timeout]),
+    });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    if (timeout.aborted) {
+      throw new SbError({ code: "timeout", message: "Провайдер не ответил за отведённое время", retryable: true });
+    }
+    if (e instanceof TypeError) {
+      throw new SbError({ code: "network_unavailable", message: "Провайдер недоступен по сети", retryable: true });
+    }
+    throw e;
+  }
+  if (res.ok) return res;
+  const status = res.status;
+  if (status === 401 || status === 403) {
+    throw new SbError({ code: "auth_failed", message: `Провайдер отклонил ключ (${status})`, retryable: false });
+  }
+  if (status === 429 || status >= 500) {
+    throw new SbError({ code: "provider_unavailable", message: `Провайдер временно недоступен (${status})`, retryable: true });
+  }
+  throw new SbError({ code: "provider_rejected", message: `Провайдер отклонил запрос (${status})`, retryable: false });
+}
+
+const llmProvider: LlmProviderCapability = {
+  async testConnection(ctx, cfg, signal) {
+    await send(ctx, cfg, signal, "/models", { method: "GET" });
+  },
+
+  async generate(ctx, cfg, req, signal) {
+    const res = await send(ctx, cfg, signal, "/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: [
+          { role: "system", content: req.system },
+          { role: "user", content: req.user },
+        ],
+        response_format: { type: "json_schema", json_schema: { name: "cards", schema: req.jsonSchema } },
+      }),
+    });
+    let body: ChatResponse;
+    try {
+      body = (await res.json()) as ChatResponse;
+    } catch {
+      throw invalidOutput();
+    }
+    const content = body.choices?.[0]?.message?.content;
+    if (typeof content !== "string") throw invalidOutput();
+    let output: unknown;
+    try {
+      output = JSON.parse(content);
+    } catch {
+      throw invalidOutput();
+    }
+    const prompt = body.usage?.prompt_tokens;
+    const completion = body.usage?.completion_tokens;
+    const usage =
+      typeof prompt === "number" && typeof completion === "number"
+        ? { inputTokens: prompt, outputTokens: completion }
+        : null;
+    return { output, usage };
+  },
+};
+
+export default definePlugin({ manifest, llmProvider });
