@@ -4,6 +4,8 @@ import { ru } from "../i18n/ru";
 
 interface Props {
   children: ReactNode;
+  // Extra way out of the failed page, e.g. a link to the plugins screen.
+  action?: ReactNode;
 }
 
 interface State {
@@ -33,6 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <Button variant="outline" size="sm" className="mt-2" onClick={() => this.setState({ failed: false })}>
             {ru["state.retry"]}
           </Button>
+          {this.props.action}
         </AlertDescription>
       </Alert>
     );

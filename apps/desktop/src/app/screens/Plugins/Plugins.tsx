@@ -1,14 +1,27 @@
-import { useRouteFocus } from "../../use-route-focus";
+import { useQuery } from "@tanstack/react-query";
+import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
+import { qk } from "../../queries";
+import { ScreenState } from "../../state/ScreenState";
+import { useRouteFocus } from "../../use-route-focus";
+import { InstallFromFolder } from "./InstallFromFolder";
+import { PluginItem } from "./PluginItem";
 
 export function Plugins() {
   const ref = useRouteFocus();
+  const core = useCore();
+  const plugins = useQuery({ queryKey: qk.plugins, queryFn: () => core.listPlugins() });
   return (
-    <section>
-      <h1 ref={ref} tabIndex={-1}>
-        {ru["nav.plugins"]}
-      </h1>
-      <p>{ru["stub.placeholder"]}</p>
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 ref={ref} tabIndex={-1}>
+          {ru["nav.plugins"]}
+        </h1>
+        <InstallFromFolder />
+      </div>
+      <ScreenState query={plugins}>
+        <ul className="space-y-3">{plugins.data?.map((p) => <PluginItem key={p.id} plugin={p} />)}</ul>
+      </ScreenState>
     </section>
   );
 }
