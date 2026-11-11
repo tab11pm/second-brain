@@ -19,7 +19,7 @@ export function Projects() {
         {ru["nav.projects"]}
       </h1>
       <ScreenState query={projects} empty={{ when: projects.data?.length === 0, kind: "no_data" }}>
-        {projects.data && <ProjectLists projects={projects.data} />}
+        {projects.data && <ProjectLists projects={projects.data} sources={sources.data ?? []} />}
       </ScreenState>
       <SourcesSection query={sources} />
       <ExclusionsSection sources={sources.data ?? []} />

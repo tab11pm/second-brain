@@ -62,6 +62,22 @@ const renderProjects = (o: Partial<CoreClient>) =>
   renderWithApp(<Projects />, { core: createFakeCore(o), route: "/projects" });
 
 describe("projects and sources screen", () => {
+  it("two rows of one project name say which source each came from", async () => {
+    renderProjects({
+      listProjects: async () => [
+        project({ id: "codex", displayName: "atlas-api", selected: true, sources: [{ sourceId: "codex", sessionCount: 3 }] }),
+        project({ id: "claude", displayName: "atlas-api", selected: false, sources: [{ sourceId: "claude", sessionCount: 2 }] }),
+      ],
+      listSources: async () => [
+        source({ id: "codex", name: "Codex (демо)" }),
+        source({ id: "claude", name: "Claude Code (демо)" }),
+      ],
+    });
+    const selected = within(await screen.findByRole("region", { name: "Выбранные" }));
+    expect(selected.getByText("Источник: Codex (демо)")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Рекомендуемые" })).getByText("Источник: Claude Code (демо)")).toBeTruthy();
+  });
+
   it("new project is listed unselected with reason", async () => {
     renderProjects({
       listProjects: async () => [

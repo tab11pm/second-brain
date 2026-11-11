@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ProjectDto } from "@second-brain/plugin-sdk";
+import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { Badge, Checkbox, Label } from "@second-brain/ui";
 import { useCore } from "../../core-context";
-import { formatActivity } from "../../format";
+import { formatActivity, sourceNames } from "../../format";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
 import { refreshProjectData } from "./refresh";
@@ -13,7 +13,7 @@ import { SelectedProject } from "./SelectedProject";
 const byActivity = (a: ProjectDto, b: ProjectDto) =>
   (b.recommendation?.lastActivityAt ?? "").localeCompare(a.recommendation?.lastActivityAt ?? "");
 
-export function ProjectLists({ projects }: { projects: ProjectDto[] }) {
+export function ProjectLists({ projects, sources }: { projects: ProjectDto[]; sources: SourceDto[] }) {
   const core = useCore();
   const qc = useQueryClient();
   const [unselected, setUnselected] = useState(false);
@@ -41,7 +41,7 @@ export function ProjectLists({ projects }: { projects: ProjectDto[] }) {
         ) : (
           <ul className="space-y-4">
             {selected.map((p) => (
-              <ProjectItem key={p.id} project={p} busy={toggle.isPending} onToggle={(on) => onToggle(p, on)}>
+              <ProjectItem key={p.id} project={p} sources={sources} busy={toggle.isPending} onToggle={(on) => onToggle(p, on)}>
                 <SelectedProject project={p} projects={projects} />
               </ProjectItem>
             ))}
@@ -55,7 +55,7 @@ export function ProjectLists({ projects }: { projects: ProjectDto[] }) {
         </h2>
         <ul className="space-y-3">
           {recommended.map((p) => (
-            <ProjectItem key={p.id} project={p} busy={toggle.isPending} onToggle={(on) => onToggle(p, on)} />
+            <ProjectItem key={p.id} project={p} sources={sources} busy={toggle.isPending} onToggle={(on) => onToggle(p, on)} />
           ))}
         </ul>
       </section>
@@ -65,11 +65,13 @@ export function ProjectLists({ projects }: { projects: ProjectDto[] }) {
 
 function ProjectItem({
   project,
+  sources,
   busy,
   onToggle,
   children,
 }: {
   project: ProjectDto;
+  sources: SourceDto[];
   busy: boolean;
   onToggle: (selected: boolean) => void;
   children?: ReactNode;
@@ -100,7 +102,7 @@ function ProjectItem({
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            {ru["project.sources"]} {project.sources.length}
+            {ru["project.sources"]} {sourceNames(project, sources)}
           </p>
         </div>
       </div>

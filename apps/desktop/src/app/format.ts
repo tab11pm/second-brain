@@ -1,4 +1,4 @@
-import type { Money, ProjectDto } from "@second-brain/plugin-sdk";
+import type { Money, ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { ru } from "./i18n/ru";
 
 export function formatSize(bytes: number): string {
@@ -16,4 +16,9 @@ export function formatActivity(p: ProjectDto): string {
 
 export function formatMoney(m: Money): string {
   return `${m.amount.toLocaleString("ru-RU", { maximumFractionDigits: 6 })} ${m.currency}`;
+}
+
+// A project in two sources shows as two rows with one name, so each row names its source.
+export function sourceNames(p: ProjectDto, sources: SourceDto[]): string {
+  return p.sources.flatMap((s) => sources.find((x) => x.id === s.sourceId)?.name ?? []).join(", ");
 }

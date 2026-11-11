@@ -84,7 +84,7 @@ function Wizard() {
       <h2 className="text-xl font-semibold">{ru[`welcome.step.${step}`]}</h2>
 
       {step === 1 && <SourcesStep query={sources} />}
-      {step === 2 && <ProjectsStep query={projects} draftOf={draftOf} setDraft={setDraft} />}
+      {step === 2 && <ProjectsStep query={projects} sources={sources.data ?? []} draftOf={draftOf} setDraft={setDraft} />}
       {step === 3 && <PeriodStep projects={chosen} draftOf={draftOf} setDraft={setDraft} />}
       {step === 4 && <ModelStep onNext={() => setStep(5)} />}
       {step === 5 && (
