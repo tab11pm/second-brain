@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { Label, Switch } from "@second-brain/ui";
+import { DetailsCard, Label, Switch } from "@second-brain/ui";
+import { detailsText } from "../../details-text";
 import { ru } from "../../i18n/ru";
 import { useRouteFocus } from "../../use-route-focus";
 import { McpConfig } from "./McpConfig";
@@ -23,17 +24,20 @@ export function Mcp() {
 function McpStatus({ closed, onClosedChange }: { closed: boolean; onClosedChange: (next: boolean) => void }) {
   const uid = useId();
   return (
-    <section aria-labelledby={`${uid}-title`} className="space-y-2 rounded-md border bg-card p-4">
-      <h2 id={`${uid}-title`} className="font-semibold">
-        {ru["mcp.status.title"]}
-      </h2>
-      <p>{closed ? ru["mcp.host.stopped"] : ru["mcp.host"]}</p>
-      <p>{ru["mcp.bridge"]}</p>
+    <div className="space-y-2">
+      <DetailsCard
+        {...detailsText}
+        title={ru["mcp.status.title"]!}
+        rows={[
+          { label: ru["mcp.host.label"]!, value: closed ? ru["mcp.host.stopped"]! : ru["mcp.host"]! },
+          { label: ru["mcp.bridge.label"]!, value: ru["mcp.bridge"]! },
+        ]}
+      />
       {closed && <p role="status">{ru["mcp.closed"]}</p>}
       <div className="flex items-center gap-2">
         <Switch id={`${uid}-closed`} checked={closed} onCheckedChange={onClosedChange} />
         <Label htmlFor={`${uid}-closed`}>{ru["mcp.closed.toggle"]}</Label>
       </div>
-    </section>
+    </div>
   );
 }

@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProviderSettingsDto, UsageSummary } from "@second-brain/plugin-sdk";
 import { SbError } from "@second-brain/plugin-sdk";
-import { Badge, Button } from "@second-brain/ui";
+import { Badge, Button, DetailsCard, type DetailsRow } from "@second-brain/ui";
 import { useCore } from "../../core-context";
+import { detailsText } from "../../details-text";
 import { formatMoney } from "../../format";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
@@ -26,24 +27,23 @@ export function Model() {
       {settings.data && <ProviderStatus settings={settings.data} />}
       <ProviderForm />
       <ConnectionCheck />
-      <section aria-labelledby="model-usage" className="space-y-2 rounded-md border bg-card p-4">
-        <h2 id="model-usage" className="font-semibold">
-          {ru["model.usage.title"]}
-        </h2>
-        <ScreenState query={usage}>
-          {usage.data && <UsageView usage={usage.data} tokenLimit={settings.data?.tokenLimit ?? null} />}
-        </ScreenState>
-      </section>
+      <ScreenState query={usage}>
+        {usage.data && <UsageView usage={usage.data} tokenLimit={settings.data?.tokenLimit ?? null} />}
+      </ScreenState>
     </section>
   );
 }
 
 function ProviderStatus({ settings }: { settings: ProviderSettingsDto }) {
   return (
-    <div className="space-y-1 rounded-md border bg-card p-4">
-      <p>{ru["model.plugin"]!.replace("{value}", settings.pluginId || ru["model.plugin.none"]!)}</p>
-      <p>{settings.configured ? ru["model.configured"] : ru["model.unconfigured"]}</p>
-    </div>
+    <DetailsCard
+      {...detailsText}
+      title={ru["model.provider.title"]!}
+      rows={[
+        { label: ru["model.plugin"]!, value: settings.pluginId || ru["model.plugin.none"]! },
+        { label: ru["model.state"]!, value: settings.configured ? ru["model.configured"]! : ru["model.unconfigured"]! },
+      ]}
+    />
   );
 }
 
@@ -71,20 +71,18 @@ function ConnectionCheck() {
 
 function UsageView({ usage, tokenLimit }: { usage: UsageSummary; tokenLimit: number | null }) {
   const used = usage.inputTokens + usage.outputTokens;
-  return (
-    <div className="space-y-1">
-      <p>{ru["model.usage.input"]!.replace("{value}", usage.inputTokens.toLocaleString("ru-RU"))}</p>
-      <p>{ru["model.usage.output"]!.replace("{value}", usage.outputTokens.toLocaleString("ru-RU"))}</p>
-      {/* No tariff means no cost: a zero here would read as a free call. */}
-      <p>
-        {ru["model.usage.cost"]!.replace("{value}", usage.cost === null ? ru["model.usage.unknown"]! : formatMoney(usage.cost))}
-      </p>
-      {tokenLimit !== null && (
-        <>
-          <p>{ru["model.usage.limit"]!.replace("{limit}", String(tokenLimit)).replace("{used}", used.toLocaleString("ru-RU"))}</p>
-          {used >= tokenLimit && <p>{ru["model.usage.limitReached"]}</p>}
-        </>
-      )}
-    </div>
-  );
+  const rows: DetailsRow[] = [
+    // No tariff means no cost: a zero here would read as a free call.
+    { label: ru["model.usage.cost"]!, value: usage.cost === null ? ru["model.usage.unknown"]! : formatMoney(usage.cost) },
+    { label: ru["model.usage.used"]!, value: used.toLocaleString("ru-RU") },
+  ];
+  if (tokenLimit !== null) {
+    rows.push({ label: ru["model.usage.limit"]!, value: String(tokenLimit) });
+    if (used >= tokenLimit) rows.push({ label: ru["model.usage.limitReached"]!, value: ru["model.usage.paused"]!, pill: true });
+  }
+  const extraRows: DetailsRow[] = [
+    { label: ru["model.usage.input"]!, value: usage.inputTokens.toLocaleString("ru-RU") },
+    { label: ru["model.usage.output"]!, value: usage.outputTokens.toLocaleString("ru-RU") },
+  ];
+  return <DetailsCard {...detailsText} title={ru["model.usage.title"]!} rows={rows} extraRows={extraRows} />;
 }
