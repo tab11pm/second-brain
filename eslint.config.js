@@ -24,6 +24,7 @@ const restrict = (group, message) => [
 export default tseslint.config(
   {
     ignores: [
+      "packages/ui/src/sl/**",
       "**/.tsbuild/**",
       "**/node_modules/**",
       "**/dist/**",

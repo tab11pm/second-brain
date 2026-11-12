@@ -165,7 +165,8 @@ test("demo scenario 12.3", async ({ page }) => {
     await page.getByRole("button", { name: "Добавить новые сообщения (демо)" }).click();
     await page.getByRole("link", { name: "Состояние" }).click();
     await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
-    await expect(errors.getByRole("listitem").filter({ hasText: "auth_failed" })).toBeVisible();
+    // Each error is a row of the card; its value ends with the code.
+    await expect(errors.locator("dd").filter({ hasText: "auth_failed" })).toBeVisible();
 
     // Import and search keep working while the provider fails.
     await page.getByRole("link", { name: "Поиск" }).click();

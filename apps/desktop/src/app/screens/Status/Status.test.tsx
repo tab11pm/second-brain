@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Route, Routes } from "react-router";
 import type { CoreStatus, JobDto } from "@second-brain/plugin-sdk";
+import { detailsCard, detailValue } from "../../testing/details-card";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Status } from "./Status";
 
@@ -34,9 +36,6 @@ const job = (id: string, o: Partial<JobDto>): JobDto => ({
   ...o,
 });
 
-// The count shown next to a state label inside one stage.
-const stat = (region: HTMLElement, label: string) => within(region).getByText(label).nextElementSibling?.textContent;
-
 describe("status screen", () => {
   it("shows counts per state", async () => {
     renderWithApp(<Status />, {
@@ -53,17 +52,18 @@ describe("status screen", () => {
         ],
       }),
     });
-    const collect = await screen.findByRole("region", { name: "Сбор" });
-    expect(stat(collect, "Готово")).toBe("1");
-    expect(stat(collect, "Выполняются")).toBe("1");
-    expect(stat(collect, "Ожидают")).toBe("0");
-    const ai = screen.getByRole("region", { name: "AI-обработка" });
-    expect(stat(ai, "Ожидают")).toBe("2");
-    expect(stat(ai, "Ошибка")).toBe("1");
-    expect(stat(ai, "Повтор позже")).toBe("1");
-    expect(stat(ai, "Отменено")).toBe("1");
-    const index = screen.getByRole("region", { name: "Индексация" });
-    expect(within(index).getByText("Проиндексировано: 12 сообщений, 3 карточек")).toBeTruthy();
+    const collect = await detailsCard("Сбор");
+    expect(detailValue(collect, "Готово")).toBe("1");
+    expect(detailValue(collect, "Выполняются")).toBe("1");
+    expect(detailValue(collect, "Ожидают")).toBe("0");
+    const ai = await detailsCard("AI-обработка");
+    expect(detailValue(ai, "Ожидают")).toBe("2");
+    expect(detailValue(ai, "Ошибка")).toBe("1");
+    expect(detailValue(ai, "Повтор позже")).toBe("1");
+    expect(detailValue(ai, "Отменено")).toBe("1");
+    const index = await detailsCard("Индексация");
+    expect(detailValue(index, "Сообщения")).toBe("12");
+    expect(detailValue(index, "Карточки")).toBe("3");
   });
 
   it("blocked jobs explain missing model", async () => {
@@ -75,9 +75,56 @@ describe("status screen", () => {
         ],
       }),
     });
-    expect(await screen.findByText("Модель не настроена")).toBeTruthy();
-    expect(screen.getByText("Заблокировано заданий AI-обработки: 2")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Настроить модель" }).getAttribute("href")).toBe("/model");
+    const ai = await detailsCard("AI-обработка");
+    expect(within(ai).getByText("Модель не настроена")).toBeTruthy();
+    expect(detailValue(ai, "Заблокировано")).toBe("2");
+    expect(within(ai).getByRole("link", { name: "Настроить модель" }).getAttribute("href")).toBe("/model");
+  });
+
+  it("clicking the model link navigates to the model screen", async () => {
+    renderWithApp(
+      <Routes>
+        <Route path="/status" element={<Status />} />
+        <Route path="/model" element={<p>Экран модели</p>} />
+      </Routes>,
+      {
+        core: createFakeCore({ listJobs: async () => [job("c1", { blockedReason: "provider_not_configured" })] }),
+      },
+    );
+    const ai = await detailsCard("AI-обработка");
+    fireEvent.click(within(ai).getByRole("link", { name: "Настроить модель" }));
+    expect(await screen.findByText("Экран модели")).toBeTruthy();
+  });
+
+  it("the details toggle flips its label", async () => {
+    renderWithApp(<Status />, {
+      core: createFakeCore({ listJobs: async () => [job("c1", { state: "cancelled" })] }),
+    });
+    const collect = await detailsCard("Сбор");
+    fireEvent.click(within(collect).getByRole("button", { name: "Подробнее" }));
+    expect(within(collect).getByRole("button", { name: "Свернуть" })).toBeTruthy();
+  });
+
+  it("last errors: three newest as rows, older ones behind the toggle", async () => {
+    const error = (code: string, message: string, at: string) => ({ jobId: code, code, message, at });
+    renderWithApp(<Status />, {
+      core: createFakeCore({
+        getStatus: async () => ({
+          ...STATUS,
+          lastErrors: [
+            error("auth_failed", "denied", "2026-11-11T10:04:00.000Z"),
+            error("c_two", "Сбой два", "2026-11-11T10:03:00.000Z"),
+            error("c_three", "Сбой три", "2026-11-11T10:02:00.000Z"),
+            error("c_four", "Сбой четыре", "2026-11-11T10:01:00.000Z"),
+          ],
+        }),
+      }),
+    });
+    const errors = await detailsCard("Последние ошибки");
+    await waitFor(() => expect(detailValue(errors, "Провайдер отклонил ключ.")).toContain(" · auth_failed"));
+    expect(detailValue(errors, "Сбой два")).toContain(" · c_two");
+    expect(detailValue(errors, "Сбой три")).toContain(" · c_three");
+    expect(detailValue(errors, "Сбой четыре")).toContain(" · c_four");
   });
 
   it("retry failed calls retryFailed", async () => {

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProviderSettingsDto, UsageSummary } from "@second-brain/plugin-sdk";
+import { detailsCard, detailValue } from "../../testing/details-card";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Model } from "./Model";
 
@@ -73,7 +74,8 @@ describe("model screen", () => {
     renderWithApp(<Model />, {
       core: createFakeCore({ getProviderSettings: async () => SETTINGS, getUsage: async () => USAGE }),
     });
-    expect(await screen.findByText("Стоимость: неизвестно")).toBeTruthy();
+    const usage = await detailsCard("Расход");
+    await waitFor(() => expect(detailValue(usage, "Стоимость")).toBe("неизвестно"));
   });
 
   it("cost shows amount and currency with tariff", async () => {
@@ -83,7 +85,8 @@ describe("model screen", () => {
         getUsage: async () => ({ ...USAGE, cost: { amount: 0.75, currency: "USD" } }),
       }),
     });
-    expect(await screen.findByText("Стоимость: 0,75 USD")).toBeTruthy();
+    const usage = await detailsCard("Расход");
+    await waitFor(() => expect(detailValue(usage, "Стоимость")).toBe("0,75 USD"));
   });
 
   it("token limit shows the limit and the amount used", async () => {
@@ -93,7 +96,9 @@ describe("model screen", () => {
         getUsage: async () => USAGE,
       }),
     });
-    expect(await screen.findByText("Лимит: 1000 токенов, использовано 165")).toBeTruthy();
+    const usage = await detailsCard("Расход");
+    await waitFor(() => expect(detailValue(usage, "Лимит токенов")).toBe("1000"));
+    expect(detailValue(usage, "Использовано токенов")).toBe("165");
   });
 
   it("base URL defaults to the demo endpoint", async () => {

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CirclePause, CirclePlay, Info } from "lucide-react";
 import type { CoreClient, CoreStatus, JobDto } from "@second-brain/plugin-sdk";
-import { Button } from "@second-brain/ui";
+import { Button, DetailsCard, type DetailsRow } from "@second-brain/ui";
 import { useCore } from "../../core-context";
+import { detailsText } from "../../details-text";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
@@ -92,25 +93,26 @@ function Body({ status, jobs }: { status: CoreStatus; jobs: JobDto[] }) {
   );
 }
 
+// The core sends the newest first (capped at five), so the three newest are the main rows.
 function LastErrors({ errors }: { errors: CoreStatus["lastErrors"] }) {
+  const title = ru["status.errors.title"]!;
+  if (errors.length === 0) {
+    return <DetailsCard {...detailsText} title={title} rows={[{ label: ru["status.errors.none"]!, value: "" }]} />;
+  }
   return (
-    <section aria-labelledby="status-errors" className="space-y-2 rounded-md border bg-card p-4">
-      <h2 id="status-errors" className="font-semibold">
-        {ru["status.errors.title"]}
-      </h2>
-      {errors.length === 0 ? (
-        <p>{ru["status.errors.none"]}</p>
-      ) : (
-        <ul className="space-y-1">
-          {errors.map((e) => (
-            <li key={e.jobId}>
-              {/* The core message is shown only for a code the UI has no text for. */}
-              {ru[`error.${e.code}`] ?? e.message} <code>{e.code}</code>{" "}
-              <time dateTime={e.at}>{new Date(e.at).toLocaleString("ru-RU")}</time>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <DetailsCard
+      {...detailsText}
+      title={title}
+      rows={errors.slice(0, 3).map(errorRow)}
+      extraRows={errors.slice(3).map(errorRow)}
+    />
   );
+}
+
+function errorRow(e: CoreStatus["lastErrors"][number]): DetailsRow {
+  return {
+    // The core message is shown only for a code the UI has no text for.
+    label: ru[`error.${e.code}`] ?? e.message,
+    value: `${new Date(e.at).toLocaleString("ru-RU")} · ${e.code}`,
+  };
 }
