@@ -12,6 +12,19 @@ const portWire = (port: MessagePort): Wire => ({
   onClose: (cb) => port.on("close", cb),
 });
 
+// In-memory wire whose close is triggered by the test.
+function fakeWire() {
+  let closeCb = () => {};
+  return {
+    send: vi.fn<(msg: unknown) => void>(),
+    onMessage: vi.fn(),
+    onClose: (cb: () => void) => {
+      closeCb = cb;
+    },
+    close: () => closeCb(),
+  };
+}
+
 const ports: MessagePort[] = [];
 function pair() {
   const { port1, port2 } = new MessageChannel();
@@ -138,32 +151,58 @@ describe("channel", () => {
     await expect(pending).resolves.toMatchObject({ ok: false, error: { code: HOST_UNAVAILABLE } });
   });
 
-  test("broadcasts events to every wire and forgets closed ones", async () => {
-    const a = pair();
-    const b = pair();
+  test("broadcasts events to every wire and forgets closed ones", () => {
     let emit: (e: CoreEvent) => void = () => {};
     const core = stubCore({ subscribe: vi.fn((cb: (e: CoreEvent) => void) => ((emit = cb), () => {})) });
-    const wires = new Set<Wire>([a.server, b.server]);
-    broadcastEvents(core, wires);
+    const bc = broadcastEvents(core);
+    const a = fakeWire();
+    const b = fakeWire();
+    bc.add(a);
+    bc.add(b);
 
-    const gotA: unknown[] = [];
-    const gotB: unknown[] = [];
-    a.client.onMessage((m) => gotA.push(m));
-    b.client.onMessage((m) => gotB.push(m));
+    a.close(); // closes before any event
+    const first: CoreEvent = { type: "record.changed", recordId: "r1" };
+    emit(first);
+    expect(a.send).not.toHaveBeenCalled();
+    expect(b.send).toHaveBeenCalledWith({ event: first });
+
+    bc.stop();
+    emit({ type: "job.changed", jobId: "j1" });
+    expect(b.send).toHaveBeenCalledOnce();
+  });
+
+  test("a wire whose send throws does not stop delivery to the others", () => {
+    let emit: (e: CoreEvent) => void = () => {};
+    const core = stubCore({ subscribe: vi.fn((cb: (e: CoreEvent) => void) => ((emit = cb), () => {})) });
+    const bc = broadcastEvents(core);
+    const bad = fakeWire();
+    const good = fakeWire();
+    bad.send.mockImplementation(() => {
+      throw new Error("dead port");
+    });
+    bc.add(bad);
+    bc.add(good);
 
     const first: CoreEvent = { type: "record.changed", recordId: "r1" };
     emit(first);
-    await vi.waitFor(() => {
-      expect(gotA).toEqual([{ event: first }]);
-      expect(gotB).toEqual([{ event: first }]);
-    });
-
-    a.serverPort.close();
-    await vi.waitFor(() => expect(wires.has(a.server)).toBe(false));
-    expect(wires.has(b.server)).toBe(true);
+    expect(good.send).toHaveBeenCalledWith({ event: first });
 
     emit({ type: "job.changed", jobId: "j1" });
-    await vi.waitFor(() => expect(gotB).toHaveLength(2));
-    expect(gotA).toHaveLength(1);
+    expect(bad.send).toHaveBeenCalledOnce(); // dropped after the throw
+    expect(good.send).toHaveBeenCalledTimes(2);
+  });
+
+  test("a reply that cannot be sent is logged, not thrown", async () => {
+    const { server, client } = pair();
+    const failing: Wire = {
+      ...server,
+      send: () => {
+        throw Object.assign(new Error("could not clone"), { name: "DataCloneError" });
+      },
+    };
+    const log: string[] = [];
+    serveCore(failing, stubCore(), SCHEMAS, (line) => log.push(line));
+    client.send({ id: 1, method: "getStatus", args: [] });
+    await vi.waitFor(() => expect(log).toContain("getStatus reply failed: DataCloneError"));
   });
 });

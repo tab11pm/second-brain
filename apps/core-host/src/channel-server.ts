@@ -21,6 +21,17 @@ export function serveCore(
   schemas: Schemas,
   log: (line: string) => void,
 ): void {
+  // A reply that cannot be sent (DataCloneError, dead port) must not reject the handler:
+  // an unhandled rejection would kill the core-host process.
+  const reply = (method: string, res: Response) => {
+    try {
+      wire.send(res);
+    } catch (e) {
+      // Name only: the payload may carry the key.
+      log(`${method} reply failed: ${e instanceof Error ? e.name : "unknown"}`);
+    }
+  };
+
   wire.onMessage(async (msg) => {
     const req = msg as Request;
     if (typeof req !== "object" || req === null || !Number.isInteger(req.id)) {
@@ -33,41 +44,47 @@ export function serveCore(
     if (!isCoreMethod(req.method) || !schema || !parsed?.success) {
       // The method name is logged, never the arguments: they can carry the key.
       log(`${INVALID_REQUEST}: ${String(req.method)}`);
-      const res: Response = {
+      reply(String(req.method), {
         id: req.id,
         ok: false,
         error: { code: INVALID_REQUEST, message: "Некорректный запрос", retryable: false },
-      };
-      wire.send(res);
+      });
       return;
     }
     try {
       const fn = core[req.method] as (...args: unknown[]) => Promise<unknown>;
       const value = await fn.apply(core, parsed.data);
-      const res: Response = { id: req.id, ok: true, value };
-      wire.send(res);
+      reply(req.method, { id: req.id, ok: true, value });
     } catch (e) {
       const error = toSerializedError(e);
       log(`${req.method} failed: ${error.code}`);
-      const res: Response = { id: req.id, ok: false, error };
-      wire.send(res);
+      reply(req.method, { id: req.id, ok: false, error });
     }
   });
 }
 
-// One core subscription, fanned out to every wire in the set. A wire leaves the set
-// when it closes; the hook is attached on first delivery, so a wire that closes before
-// any event stays in the set until the next one.
-export function broadcastEvents(core: CoreClient, wires: Set<Wire>): () => void {
-  const hooked = new WeakSet<Wire>();
-  return core.subscribe((event: CoreEvent) => {
+// One core subscription fanned out to the added wires. A wire is removed when it closes
+// or when its send throws; the others still get the event.
+export function broadcastEvents(core: CoreClient): { add(wire: Wire): void; stop(): void } {
+  const wires = new Set<Wire>();
+  const off = core.subscribe((event: CoreEvent) => {
     const msg: EventMsg = { event };
     for (const w of wires) {
-      if (!hooked.has(w)) {
-        hooked.add(w);
-        w.onClose(() => wires.delete(w));
+      try {
+        w.send(msg);
+      } catch {
+        wires.delete(w);
       }
-      w.send(msg);
     }
   });
+  return {
+    add(wire) {
+      wires.add(wire);
+      wire.onClose(() => wires.delete(wire));
+    },
+    stop() {
+      off();
+      wires.clear();
+    },
+  };
 }

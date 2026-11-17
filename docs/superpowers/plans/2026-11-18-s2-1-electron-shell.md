@@ -91,7 +91,7 @@
   ```
   Полнота `CORE_METHODS`: `const _all: Record<CoreMethod, true> = {...}` и `Object.keys` от него — пропущенный метод не компилируется.
 - Produces (`channel-server.ts`): `serveCore(wire: Wire, core: CoreClient, schemas: Partial<Record<CoreMethod, z.ZodType<unknown[]>>>, log: (line: string) => void): void` — проверяет `id` (целое), `method ∈ CORE_METHODS` и схему, вызывает метод, отвечает `Response`. Ошибка ядра → `toSerializedError`. Метод без схемы в карте → `INVALID_REQUEST`.
-- Produces (`channel-server.ts`): `broadcastEvents(core: CoreClient, wires: Set<Wire>): () => void` — одна подписка на ядро, событие каждому wire; wire удаляется из множества по `onClose`.
+- Produces (`channel-server.ts`): `broadcastEvents(core: CoreClient): { add(wire: Wire): void; stop(): void }` — одна подписка на ядро; `add` сразу вешает `onClose` (удаление); `send`, который бросает, удаляет wire и не прерывает рассылку.
 - Produces (`channel-client.ts`): `createCallClient(): { attach(wire: Wire): void; call(method: CoreMethod, args: unknown[]): Promise<CallResult>; onEvent(cb: (e: CoreEvent) => void): () => void; failAll(): void }` — вызовы до `attach` ставятся в очередь и уходят после; `failAll` и `onClose` текущего wire завершают все ждущие вызовы `{ ok: false, error: { code: HOST_UNAVAILABLE, … } }`. `call` никогда не отвергает промис.
 - Produces (`bridge.ts`): тип `SbBridge` — то, что preload кладёт в `window.sb` (дизайн §2): `core: { call, onEvent, onHostState(cb: (s: HostState) => void): () => void; restartHost(): Promise<void> }`, `shell: { getCloseAction(): Promise<CloseAction | null>; setCloseAction(a: CloseAction): Promise<void> }`; `type HostState = { state: "running" } | { state: "stopped"; code: number | null }`; `type CloseAction = "background" | "quit"`.
 
@@ -126,7 +126,7 @@
   }
   export function runHost(io: HostIo, o?: { tickMs?: number; makeCore?: (secrets: CoreDeps["secrets"]) => Promise<Core> }): void
   ```
-  Ждёт `init`; создаёт ядро (по умолчанию дизайн §1 «core-host»: `createMemoryRepository()`, `fs` с методами, отклоняющимися `SbError {code:"fs.unavailable"}` и комментарием `// shortcut: настоящий адаптер FS — в S2-3`, глобальный `fetch`, `platform` из `process.platform` (`win32` → `"win32"`, иначе `"linux"`), `bundled: [openaiCompatible]`, `installCandidates: []`); шлёт `ready`; `secrets.set` шлёт `{type:"secret"}` только при `keyStorage === "system"`; на `port` — `serveCore` + добавление в broadcast; цикл `core.tick()` раз в `tickMs` (по умолчанию 500), ошибки тика логируются кодом; на `stop` — цикл останавливается, текущий тик дожидается, `exit(0)`.
+  Ждёт `init`; создаёт ядро (по умолчанию дизайн §1 «core-host»: `createMemoryRepository()`, `fs` с методами, отклоняющимися `SbError {code:"fs.unavailable"}` и комментарием `// shortcut: настоящий адаптер FS — в S2-3`, глобальный `fetch`, `platform` из `process.platform` (`win32` → `"win32"`, иначе `"linux"`), `bundled: [openaiCompatible]`, `installCandidates: []`); шлёт `ready`; `secrets.set` шлёт `{type:"secret"}` только при `keyStorage === "system"`; на `port` — `serveCore` + `broadcast.add(wire)`; цикл `core.tick()` раз в `tickMs` (по умолчанию 500), ошибки тика логируются кодом; на `stop` — цикл останавливается, текущий тик дожидается, `exit(0)`.
 - Produces (`main.ts`): только связывает `process.parentPort` (Electron `utilityProcess`, сообщения `e.data`, порты `e.ports[0]` — `MessagePortMain`, нужен `.start()`) с `runHost`.
 
 - [ ] **Step 1: Write the failing tests**
