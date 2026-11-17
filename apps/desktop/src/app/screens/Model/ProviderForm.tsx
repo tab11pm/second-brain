@@ -17,7 +17,7 @@ import {
   Input,
   Label,
 } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
@@ -108,6 +108,7 @@ function ProviderFields({
   const core = useCore();
   const qc = useQueryClient();
   const id = useId();
+  const simulator = useSimulator();
   const [form, setForm] = useState<FormState>(() => formFrom(settings));
   const [apiKey, setApiKey] = useState("");
   const [warningOpen, setWarningOpen] = useState(false);
@@ -150,7 +151,7 @@ function ProviderFields({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <Label htmlFor={`${id}-baseUrl`}>{ru["provider.baseUrl"]}</Label>
-            <Badge>{ru["provider.demoBadge"]}</Badge>
+            {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
           </div>
           <Input id={`${id}-baseUrl`} value={form.baseUrl} onChange={field("baseUrl")} />
         </div>

@@ -13,6 +13,7 @@
     { "path": "../../packages/core" },
     { "path": "../../packages/plugin-sdk" },
     { "path": "../../packages/ui" },
+    { "path": "../core-host" },
     { "path": "../../plugins/codex" },
     { "path": "../../plugins/claude-code" },
     { "path": "../../plugins/openai-compatible" },

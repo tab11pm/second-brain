@@ -12,6 +12,7 @@ import {
   AlertDialogTrigger,
   Button,
 } from "@second-brain/ui";
+import type { Simulator } from "../../../demo/simulator";
 import { useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
@@ -19,6 +20,10 @@ import { errorText } from "../../state/error-text";
 // The reset clears the onboarding flag, so the first-run page is where the user goes next.
 export function ResetDemo() {
   const simulator = useSimulator();
+  return simulator === null ? null : <ResetSection simulator={simulator} />;
+}
+
+function ResetSection({ simulator }: { simulator: Simulator }) {
   const navigate = useNavigate();
   const reset = useMutation({
     mutationFn: () => simulator.resetDemo(),
