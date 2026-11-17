@@ -2,6 +2,8 @@ import { useId, useState, type ChangeEvent, type FormEvent, type ReactNode } fro
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProviderSettingsDto, ProviderSettingsInput } from "@second-brain/plugin-sdk";
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -167,6 +169,11 @@ function ProviderFields({
           <p id={`${id}-key-note`} className="text-sm text-muted-foreground">
             {ru["provider.key.note"]}
           </p>
+          {settings.keyStorage === "memory" && (
+            <Alert>
+              <AlertDescription>{ru["provider.key.memoryOnly"]}</AlertDescription>
+            </Alert>
+          )}
         </div>
 
         <div className="space-y-1.5">

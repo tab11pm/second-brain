@@ -67,6 +67,14 @@ describe("createCore", () => {
     expect(await core.getProviderSettings()).toMatchObject({ hasKey: true, configured: true });
   });
 
+  test("getProviderSettings returns keyStorage from deps", async () => {
+    const { deps } = setup();
+    const system = await createCore({ ...deps, secrets: { ...deps.secrets, storage: "system" } });
+    expect(await system.getProviderSettings()).toMatchObject({ keyStorage: "system" });
+    const memory = await createCore({ ...deps, secrets: { ...deps.secrets, storage: "memory" } });
+    expect(await memory.getProviderSettings()).toMatchObject({ keyStorage: "memory" });
+  });
+
   test("selected project imports its sessions on sync", async () => {
     const connector = createFakeConnector({
       sessions: [{ externalId: "e1", projectPath: "/work/a", title: "Demo", lastActivityAt: NOW_ISO, sizeBytes: 10, locator: "loc1" }],
