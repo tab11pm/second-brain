@@ -13,6 +13,7 @@
     { "path": "./plugins/dashboard" },
     { "path": "./examples/plugin-template" },
     { "path": "./examples/incompatible-plugin" },
-    { "path": "./e2e" }
+    { "path": "./e2e" },
+    { "path": "./e2e-electron" }
   ]
 }

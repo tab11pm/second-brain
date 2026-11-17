@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,10 +23,19 @@ export function HostStopped() {
 function StoppedDialog({ core }: { core: SbBridge["core"] }) {
   const [stopped, setStopped] = useState<{ code: number | null } | null>(null);
   const restartRef = useRef<HTMLButtonElement>(null);
-  useEffect(
-    () => core.onHostState((s) => setStopped(s.state === "stopped" ? { code: s.code } : null)),
-    [core],
-  );
+  const client = useQueryClient();
+  useEffect(() => {
+    let wasStopped = false;
+    return core.onHostState((s) => {
+      setStopped(s.state === "stopped" ? { code: s.code } : null);
+      if (s.state === "stopped") wasStopped = true;
+      // A restarted core starts empty: screens must refetch from it.
+      else if (wasStopped) {
+        wasStopped = false;
+        void client.invalidateQueries();
+      }
+    });
+  }, [core, client]);
   return (
     <AlertDialog open={stopped !== null}>
       <AlertDialogContent
