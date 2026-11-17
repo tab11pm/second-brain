@@ -162,16 +162,13 @@ function ProviderFields({
             type="password"
             autoComplete="off"
             value={apiKey}
-            aria-describedby={`${id}-key-note`}
+            aria-describedby={settings.keyStorage === "memory" ? `${id}-key-note` : undefined}
             onChange={(e) => setApiKey(e.target.value)}
           />
           <p className="text-sm">{settings.hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}</p>
-          <p id={`${id}-key-note`} className="text-sm text-muted-foreground">
-            {ru["provider.key.note"]}
-          </p>
           {settings.keyStorage === "memory" && (
             <Alert>
-              <AlertDescription>{ru["provider.key.memoryOnly"]}</AlertDescription>
+              <AlertDescription id={`${id}-key-note`}>{ru["provider.key.memoryOnly"]}</AlertDescription>
             </Alert>
           )}
         </div>

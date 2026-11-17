@@ -57,7 +57,7 @@ describe("model screen", () => {
     });
     const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
     expect(key.value).toBe("");
-    expect(screen.getByText("Ключ задан (в памяти)")).toBeTruthy();
+    expect(screen.getByText("Ключ задан")).toBeTruthy();
   });
 
   it("warns before saving when key storage is memory", async () => {
@@ -67,7 +67,8 @@ describe("model screen", () => {
         getUsage: async () => USAGE,
       }),
     });
-    expect(await screen.findByText(MEMORY_ONLY)).toBeTruthy();
+    const warning = await screen.findByText(MEMORY_ONLY);
+    expect(screen.getByLabelText("API-ключ").getAttribute("aria-describedby")).toBe(warning.id);
   });
 
   it("no key storage warning when the system keyring is used", async () => {
@@ -79,6 +80,8 @@ describe("model screen", () => {
     });
     await screen.findByLabelText("API-ключ");
     expect(screen.queryByText(MEMORY_ONLY)).toBeNull();
+    expect(screen.queryByText(/в памяти/)).toBeNull();
+    expect(screen.getByLabelText("API-ключ").getAttribute("aria-describedby")).toBeNull();
   });
 
   it("test connection shows auth error text", async () => {
