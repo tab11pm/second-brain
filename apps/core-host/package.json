@@ -1,0 +1,16 @@
+{
+  "name": "@second-brain/core-host",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./protocol": "./src/protocol.ts",
+    "./client": "./src/channel-client.ts",
+    "./bridge": "./src/bridge.ts"
+  },
+  "dependencies": {
+    "@second-brain/core": "*",
+    "@second-brain/plugin-openai-compatible": "*",
+    "@second-brain/plugin-sdk": "*",
+    "zod": "^4.6.7"
+  }
+}

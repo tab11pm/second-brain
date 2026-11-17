@@ -68,6 +68,15 @@ export default tseslint.config(
     },
   },
   {
+    files: ["apps/core-host/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": restrict(
+        ["react", "react/**", "react-dom", "react-dom/**", ...UI, ...DESKTOP],
+        "core-host must not import React, ui or desktop",
+      ),
+    },
+  },
+  {
     files: ["plugins/**/*.{ts,tsx}", "examples/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": restrict(
