@@ -1,3 +1,4 @@
+import "./zod-jitless";
 export * from "./manifest";
 export * from "./compat";
 export * from "./errors";

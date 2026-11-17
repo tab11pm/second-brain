@@ -229,7 +229,14 @@ app.on("before-quit", (e) => {
   if (!child) return;
   e.preventDefault();
   child.postMessage({ type: "stop" } satisfies MainToHost);
-  const kill = setTimeout(() => child.kill(), 5000);
+  // SIGTERM stays pending on a stopped process; only SIGKILL ends it.
+  const kill = setTimeout(() => {
+    try {
+      if (child.pid !== undefined) process.kill(child.pid, "SIGKILL");
+    } catch {
+      // Already gone; the exit listener below finishes the quit.
+    }
+  }, 5000);
   child.once("exit", () => {
     clearTimeout(kill);
     app.quit();

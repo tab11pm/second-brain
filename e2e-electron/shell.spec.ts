@@ -1,65 +1,16 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-
-const require = createRequire(import.meta.url);
-const electronBinary: string = require("electron");
-const appDir = fileURLToPath(new URL("../apps/desktop/dist", import.meta.url));
-
-interface Proc {
-  pid: number;
-  ppid: number;
-  stat: string;
-  args: string;
-}
-
-function processes(): Proc[] {
-  return execFileSync("ps", ["-eo", "pid=,ppid=,stat=,args="], { encoding: "utf8" })
-    .split("\n")
-    .flatMap((line) => {
-      const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
-      return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), stat: m[3]!, args: m[4]! }] : [];
-    });
-}
-
-// Utility processes (the core host) anywhere under the Electron main process.
-function utilityTree(root: number): number[] {
-  const all = processes();
-  const found: number[] = [];
-  let frontier = [root];
-  while (frontier.length > 0) {
-    const children = all.filter((p) => frontier.includes(p.ppid));
-    frontier = children.map((p) => p.pid);
-    found.push(...children.filter((p) => p.args.includes("utility-sub-type")).map((p) => p.pid));
-  }
-  return found;
-}
-
-// A zombie has exited; only live processes count.
-function livePids(pids: number[]): number[] {
-  const all = processes();
-  return pids.filter((pid) => all.some((p) => p.pid === pid && !p.stat.startsWith("Z")));
-}
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { appDir, livePids, makeProfile, startApp, utilityTree } from "./electron-app";
 
 let app: ElectronApplication | undefined;
 let profile: string | undefined;
 
 async function launch(): Promise<Page> {
-  profile = mkdtempSync(join(tmpdir(), "sb-electron-e2e-"));
-  app = await electron.launch({
-    executablePath: electronBinary,
-    args: [appDir, "--no-sandbox", "--ozone-platform=headless"],
-    env: { ...process.env, SB_TEST_NO_INSTANCE_LOCK: "1", XDG_CONFIG_HOME: profile },
-  });
-  const page = await app.firstWindow();
-  // A fresh profile starts in first run; mark it done so the test lands on the status screen.
-  await page.evaluate(() => localStorage.setItem("sb-onboarded", "1"));
-  await page.reload();
-  return page;
+  profile = makeProfile();
+  const started = await startApp(profile);
+  app = started.app;
+  return started.page;
 }
 
 test.afterEach(async () => {
