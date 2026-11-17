@@ -4,6 +4,7 @@
     { "path": "./packages/plugin-sdk" },
     { "path": "./packages/core" },
     { "path": "./packages/ui" },
+    { "path": "./apps/core-host" },
     { "path": "./apps/desktop" },
     { "path": "./plugins/codex" },
     { "path": "./plugins/claude-code" },

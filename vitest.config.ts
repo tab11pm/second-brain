@@ -22,6 +22,7 @@ export default defineConfig({
       project("packages/plugin-sdk"),
       project("packages/core"),
       project("packages/ui", "jsdom"),
+      project("apps/core-host"),
       project("apps/desktop", "jsdom"),
       project("plugins/codex"),
       project("plugins/claude-code"),
