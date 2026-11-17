@@ -63,6 +63,7 @@ const SETTINGS: ProviderSettingsDto = {
   baseUrl: "https://demo.invalid/v1",
   model: "demo-model",
   hasKey: false,
+  keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 2000,
   tokenLimit: null,

@@ -16,6 +16,7 @@ const SETTINGS: ProviderSettingsDto = {
   baseUrl: "https://demo.invalid/v1",
   model: "demo-model",
   hasKey: false,
+  keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 20000,
   tokenLimit: null,
@@ -24,6 +25,7 @@ const SETTINGS: ProviderSettingsDto = {
 };
 
 const USAGE: UsageSummary = { inputTokens: 150, outputTokens: 15, cost: null };
+const MEMORY_ONLY = "Системное хранилище ключей недоступно. Ключ будет храниться только до выхода из приложения.";
 
 describe("model screen", () => {
   it("cloud warning must be accepted before save", async () => {
@@ -56,6 +58,27 @@ describe("model screen", () => {
     const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
     expect(key.value).toBe("");
     expect(screen.getByText("Ключ задан (в памяти)")).toBeTruthy();
+  });
+
+  it("warns before saving when key storage is memory", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, keyStorage: "memory" }),
+        getUsage: async () => USAGE,
+      }),
+    });
+    expect(await screen.findByText(MEMORY_ONLY)).toBeTruthy();
+  });
+
+  it("no key storage warning when the system keyring is used", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, keyStorage: "system" }),
+        getUsage: async () => USAGE,
+      }),
+    });
+    await screen.findByLabelText("API-ключ");
+    expect(screen.queryByText(MEMORY_ONLY)).toBeNull();
   });
 
   it("test connection shows auth error text", async () => {

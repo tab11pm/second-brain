@@ -169,6 +169,7 @@ export const ru: Record<string, string> = {
   "provider.key.set": "Ключ задан (в памяти)",
   "provider.key.unset": "Ключ не задан",
   "provider.key.note": "В демо ключ хранится только в памяти и сбрасывается при перезагрузке.",
+  "provider.key.memoryOnly": "Системное хранилище ключей недоступно. Ключ будет храниться только до выхода из приложения.",
   "provider.model": "Модель",
   "provider.timeout": "Таймаут, мс",
   "provider.maxInput": "Максимум символов в запросе",

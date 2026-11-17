@@ -43,7 +43,7 @@ export interface CoreDeps {
   bundled: PluginModule[];
   installCandidates: PluginModule[];
   // The API key lives only here, in memory (LLM-07).
-  secrets: { get(): string | null; set(v: string | null): void };
+  secrets: { get(): string | null; set(v: string | null): void; storage: "system" | "memory" };
 }
 
 export interface Core extends CoreClient {
@@ -251,6 +251,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       return {
         ...stored,
         hasKey: deps.secrets.get() !== null,
+        keyStorage: deps.secrets.storage,
         configured: (await activeProvider()) !== null,
       };
     },
