@@ -77,6 +77,15 @@ export default tseslint.config(
     },
   },
   {
+    files: ["apps/desktop/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": restrict(
+        ["electron", "electron/**", "node:*"],
+        "the renderer runs in a sandboxed page: reach the shell through window.sb, not electron or node:*",
+      ),
+    },
+  },
+  {
     files: ["plugins/**/*.{ts,tsx}", "examples/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": restrict(
