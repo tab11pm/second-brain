@@ -3,8 +3,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import type { CoreClient, CoreStatus, PluginModule } from "@second-brain/plugin-sdk";
+import type { SbBridge } from "@second-brain/core-host/bridge";
 import type { DemoFlags, Simulator } from "../../demo/simulator";
-import { CoreProvider, type ReadyBoot } from "../core-context";
+import { CoreProvider, type AppBoot, type McpBoot } from "../core-context";
 import { createQueryClient } from "../queries";
 
 const STATUS: CoreStatus = {
@@ -46,26 +47,47 @@ export function createFakeSimulator(overrides: Partial<Simulator> = {}): Simulat
   };
 }
 
+// The Electron bridge; by default there is none, as in the browser demo.
+export function createFakeShell(
+  o: { core?: Partial<SbBridge["core"]>; shell?: Partial<SbBridge["shell"]> } = {},
+): SbBridge {
+  return {
+    core: {
+      call: async () => ({ ok: true, value: null }),
+      onEvent: () => () => {},
+      onHostState: () => () => {},
+      restartHost: async () => {},
+      ...o.core,
+    },
+    shell: { getCloseAction: async () => null, setCloseAction: async () => {}, ...o.shell },
+  };
+}
+
 export interface AppOptions {
   core?: CoreClient;
-  simulator?: Partial<Simulator>;
+  // null leaves the demo service out, as Electron does.
+  simulator?: Partial<Simulator> | null;
   route?: string;
   uiPlugins?: PluginModule[];
   onboarded?: boolean;
-  mcp?: Partial<ReadyBoot["mcp"]>;
+  mcp?: Partial<McpBoot> | null;
+  shell?: SbBridge | null;
 }
 
 // Renders `ui` inside the same providers the app uses, at `route`, with a fake core.
 export function renderWithApp(ui: ReactNode, o: AppOptions = {}) {
   if (o.onboarded ?? true) localStorage.setItem("sb-onboarded", "1");
   else localStorage.removeItem("sb-onboarded");
-  const boot = {
-    status: "ready",
+  const boot: AppBoot = {
     core: o.core ?? createFakeCore(),
-    simulator: createFakeSimulator(o.simulator),
+    simulator: o.simulator === null ? null : createFakeSimulator(o.simulator),
     uiPlugins: o.uiPlugins ?? [],
-    mcp: { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")), ...o.mcp },
-  } as unknown as ReadyBoot;
+    mcp:
+      o.mcp === null
+        ? null
+        : { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")), ...o.mcp },
+    shell: o.shell ?? null,
+  };
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <CoreProvider boot={boot}>

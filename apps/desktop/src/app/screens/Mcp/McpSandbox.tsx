@@ -3,15 +3,15 @@ import { useMutation } from "@tanstack/react-query";
 import type { McpToolName } from "@second-brain/core";
 import { SbError } from "@second-brain/plugin-sdk";
 import { Button, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@second-brain/ui";
-import { useMcp } from "../../core-context";
+import type { McpBoot } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
 import { buildArgs, TOOL_FIELDS } from "./tool-fields";
 
 // Demo sandbox: the tools are read-only (MCP-02), so a call only reads the demo core.
-export function McpSandbox({ closed }: { closed: boolean }) {
+export function McpSandbox({ closed, mcp }: { closed: boolean; mcp: McpBoot }) {
   const uid = useId();
-  const { tools, call } = useMcp();
+  const { tools, call } = mcp;
   const [tool, setTool] = useState<McpToolName>(tools[0]!);
   const [values, setValues] = useState<Record<string, string>>({});
   const args = buildArgs(TOOL_FIELDS[tool], values);

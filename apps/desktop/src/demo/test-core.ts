@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
-import { bootDemo, type BootResult } from "../../demo/boot";
-import { createIdbRepository } from "../../demo/idb-repository";
-import { createWorld } from "../../demo/world";
+import { bootDemo, type BootResult } from "./boot";
+import { createIdbRepository } from "./idb-repository";
+import { createWorld } from "./world";
 
 // Fake LockManager: the callback always gets the lock.
 const grantedLocks = {

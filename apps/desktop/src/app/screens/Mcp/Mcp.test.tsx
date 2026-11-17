@@ -40,6 +40,12 @@ describe("mcp screen", () => {
     expect(call).toHaveBeenCalledWith("search", { query: "демо" }, false);
   });
 
+  it("without an MCP boot shows the later note and no sandbox", () => {
+    renderWithApp(<Mcp />, { route: "/mcp", mcp: null });
+    expect(screen.getByText("Подключение MCP-клиентов появится в следующей версии.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Выполнить (Демо)" })).toBeNull();
+  });
+
   it("closed app shows core_unavailable message", async () => {
     const call = vi.fn(async () => {
       throw new SbError({ code: "core_unavailable", message: "Second Brain не запущен.", retryable: false });
