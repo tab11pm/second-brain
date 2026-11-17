@@ -1,0 +1,53 @@
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Subset of Electron's safeStorage; kept structural so this module does not import `electron`.
+export interface SafeStorageLike {
+  isEncryptionAvailable(): boolean;
+  getSelectedStorageBackend?(): string;
+  encryptString(s: string): Buffer;
+  decryptString(b: Buffer): string;
+}
+
+const FILE = "provider-key.bin";
+
+export function createSecretStore(o: {
+  dir: string;
+  safe: SafeStorageLike;
+  platform: NodeJS.Platform;
+  log: (line: string) => void;
+}): { storage: "system" | "memory"; read(): string | null; write(v: string | null): void } {
+  // Allowlist, not denylist: basic_text is a Chromium password, and "unknown" or future values are not trusted.
+  const linuxKeyring = ["gnome_libsecret", "kwallet", "kwallet5", "kwallet6"];
+  const system =
+    o.safe.isEncryptionAvailable() &&
+    (o.platform !== "linux" ||
+      linuxKeyring.includes(o.safe.getSelectedStorageBackend?.() ?? ""));
+  const file = join(o.dir, FILE);
+
+  return {
+    storage: system ? "system" : "memory",
+    read() {
+      if (!system) return null;
+      try {
+        return o.safe.decryptString(readFileSync(file));
+      } catch (e) {
+        // A missing file is normal; anything else (changed keyring, damaged file) means no key.
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+        o.log(`provider key: read failed (${(e as { code?: string }).code ?? "unknown"})`);
+        return null;
+      }
+    },
+    write(v) {
+      if (!system) return;
+      if (v === null) {
+        rmSync(file, { force: true });
+        return;
+      }
+      mkdirSync(o.dir, { recursive: true });
+      const tmp = `${file}.tmp`;
+      writeFileSync(tmp, o.safe.encryptString(v), { mode: 0o600 });
+      renameSync(tmp, file);
+    },
+  };
+}
