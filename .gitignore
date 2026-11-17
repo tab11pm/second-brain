@@ -14,3 +14,6 @@ playwright-report/
 
 # Graphify knowledge graph (local, rebuilt by git hooks)
 graphify-out/
+
+# Packaged output (electron-builder)
+release/
