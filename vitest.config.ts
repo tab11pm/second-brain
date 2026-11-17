@@ -3,12 +3,13 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 const jsdomSetup = [fileURLToPath(new URL("./vitest.setup.ts", import.meta.url))];
 
-const project = (dir: string, environment: "node" | "jsdom" = "node") => ({
+const project = (dir: string, environment: "node" | "jsdom" = "node", exclude: string[] = []) => ({
   root: dir,
   test: {
     name: dir,
     environment,
     passWithNoTests: true,
+    ...(exclude.length ? { exclude: [...configDefaults.exclude, ...exclude] } : {}),
     ...(environment === "jsdom" ? { setupFiles: jsdomSetup } : {}),
   },
 });
@@ -23,7 +24,8 @@ export default defineConfig({
       project("packages/core"),
       project("packages/ui", "jsdom"),
       project("apps/core-host"),
-      project("apps/desktop", "jsdom"),
+      project("apps/desktop", "jsdom", ["electron/**"]),
+      project("apps/desktop/electron"),
       project("plugins/codex"),
       project("plugins/claude-code"),
       project("plugins/openai-compatible"),

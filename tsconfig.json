@@ -6,6 +6,7 @@
     { "path": "./packages/ui" },
     { "path": "./apps/core-host" },
     { "path": "./apps/desktop" },
+    { "path": "./apps/desktop/electron" },
     { "path": "./plugins/codex" },
     { "path": "./plugins/claude-code" },
     { "path": "./plugins/openai-compatible" },

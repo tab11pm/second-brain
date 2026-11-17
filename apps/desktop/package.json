@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@second-brain/core": "*",
+    "@second-brain/core-host": "*",
     "@second-brain/example-incompatible-plugin": "*",
     "@second-brain/example-plugin-template": "*",
     "@second-brain/plugin-claude-code": "*",
