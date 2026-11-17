@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>План S2-1</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #d8d4ca;
+  --a: #3b6fd8; --a-soft: #e3ecfc; --b: #1f9d74; --b-soft: #dff4ec;
+  --c: #d9822b; --c-soft: #fbeedd; --d: #8a5cd1; --d-soft: #eee6fa;
+  --bad: #c9372c; --bad-soft: #fbe3e1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+    --a: #7aa5ff; --a-soft: #1d2b47; --b: #4fd1a5; --b-soft: #173a30;
+    --c: #f0a65a; --c-soft: #3d2b17; --d: #b896f0; --d-soft: #2e2442;
+    --bad: #ff7b70; --bad-soft: #43201d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.35rem; margin: 44px 0 12px; }
+.lead { color: var(--muted); margin: 0 0 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 14px 0; }
+.meta { background: var(--c-soft); border-left: 4px solid var(--c); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+svg .s { font-size: 11px; fill: var(--muted); }
+svg .t { font-weight: 700; }
+.ba { fill: var(--a-soft); stroke: var(--a); } .bb { fill: var(--b-soft); stroke: var(--b); }
+.bc { fill: var(--c-soft); stroke: var(--c); } .bd { fill: var(--d-soft); stroke: var(--d); }
+.ln { stroke: var(--muted); } .fi { fill: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td:first-child { white-space: nowrap; font-weight: 700; }
+code { font: .9em ui-monospace, monospace; background: var(--b-soft); padding: 1px 5px; border-radius: 5px; }
+ol li, ul li { margin: 8px 0; }
+.check b { color: var(--a); }
+</style>
+</head>
+<body>
+<main>
+<h1>План S2-1 простыми словами</h1>
+<p class="lead">Пояснение к <code>docs/superpowers/plans/2026-11-18-s2-1-electron-shell.md</code>. Метафора та же, что в дизайне: окно — зал, ядро — кухня, main — администратор, канал — рации.</p>
+
+<div class="meta"><b>Как устроен план.</b> Это стройка в 8 этапов. Каждый этап — отдельный бригадир (новый Haiku), который видит только свой этап и чертёж. После каждого этапа я принимаю работу: читаю код, гоняю проверки. Не принял — этап переделывается, следующий не начинается. Девятый этап мой: проверка твоего скрипта, правка SPEC, слияние.</div>
+
+<h2>1. Порядок работ</h2>
+<div class="card">
+<svg viewBox="0 0 860 430" role="img" aria-label="Восемь задач и их зависимости">
+  <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fi"/></marker></defs>
+  <!-- row 1 -->
+  <rect x="20" y="20" width="190" height="70" rx="12" class="bb" stroke-width="2"/><text x="115" y="46" text-anchor="middle" class="t">1. Где лежит ключ</text><text x="115" y="66" text-anchor="middle" class="s">поле keyStorage + предупреждение</text>
+  <rect x="240" y="20" width="190" height="70" rx="12" class="bc" stroke-width="2"/><text x="335" y="46" text-anchor="middle" class="t">2. Рации</text><text x="335" y="66" text-anchor="middle" class="s">протокол, сервер, клиент</text>
+  <rect x="460" y="20" width="190" height="70" rx="12" class="bc" stroke-width="2"/><text x="555" y="46" text-anchor="middle" class="t">3. Меню и кухня</text><text x="555" y="66" text-anchor="middle" class="s">схемы всех методов, процесс ядра</text>
+  <rect x="680" y="20" width="160" height="70" rx="12" class="ba" stroke-width="2"/><text x="760" y="46" text-anchor="middle" class="t">4. Сейф и дверь</text><text x="760" y="66" text-anchor="middle" class="s">ключ, shell.json, app://</text>
+  <line x1="430" y1="55" x2="458" y2="55" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <!-- row 2 -->
+  <rect x="20" y="170" width="250" height="70" rx="12" class="bb" stroke-width="2"/><text x="145" y="196" text-anchor="middle" class="t">5. Зал без декораций демо</text><text x="145" y="216" text-anchor="middle" class="s">интерфейс работает без симулятора</text>
+  <rect x="310" y="170" width="250" height="70" rx="12" class="bd" stroke-width="2"/><text x="435" y="196" text-anchor="middle" class="t">6. Первое открытие</text><text x="435" y="216" text-anchor="middle" class="s">main, preload, сборка, окно</text>
+  <line x1="335" y1="92" x2="420" y2="168" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="555" y1="92" x2="450" y2="168" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="760" y1="92" x2="480" y2="168" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="115" y1="92" x2="130" y2="168" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="272" y1="205" x2="308" y2="205" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="300" y1="92" x2="200" y2="168" class="ln" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#m)"/>
+  <!-- row 3 -->
+  <rect x="310" y="300" width="250" height="70" rx="12" class="bd" stroke-width="2"/><text x="435" y="326" text-anchor="middle" class="t">7. Охранник и учения</text><text x="435" y="346" text-anchor="middle" class="s">CSP, закрытие, падение, выход</text>
+  <rect x="600" y="300" width="240" height="70" rx="12" class="ba" stroke-width="2"/><text x="720" y="326" text-anchor="middle" class="t">8. Упаковка</text><text x="720" y="346" text-anchor="middle" class="s">AppImage, fuses, скрипт для тебя</text>
+  <line x1="435" y1="242" x2="435" y2="298" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <line x1="562" y1="335" x2="598" y2="335" class="ln" stroke-width="1.8" marker-end="url(#m)"/>
+  <text x="20" y="405" class="s">Сплошная стрелка — «нужен результат». Пунктир — нужны только типы. Задачи 1, 2 и 4 друг от друга не зависят; всё равно идём по одной, чтобы я принимал каждую отдельно.</text>
+</svg>
+</div>
+
+<h2>2. Каждый этап — одной строкой</h2>
+<table>
+<tr><th>Этап</th><th>Что появится</th><th>Как поймём, что готово</th></tr>
+<tr><td>1</td><td>Ядро сообщает, где хранится ключ; экран «Модель» предупреждает, если только в памяти</td><td>тест ядра и тест экрана</td></tr>
+<tr><td>2</td><td>Рации: формат сообщений, приём на кухне, очередь вызовов в зале</td><td>7 тестов: нормальный заказ, ошибки, мусорный заказ, ключ не в журнале, очередь, обрыв связи, новости всем</td></tr>
+<tr><td>3</td><td>Карточка проверки на каждый метод ядра; сам процесс кухни</td><td>каждый метод через рацию = прямой вызов; кухня ждёт ключ до старта и корректно останавливается</td></tr>
+<tr><td>4</td><td>Сейф для ключа, файл настроек закрытия, «дверь» app:// с охраной от выхода за папку</td><td>тесты: файл 0600 без открытого ключа, испорченные файлы, 9 попыток обхода пути</td></tr>
+<tr><td>5</td><td>Интерфейс работает без демо: нет панели демо, есть «Ядро остановилось» и «Фоновая работа»</td><td>тесты экранов + старое браузерное демо зелёное</td></tr>
+<tr><td>6</td><td>Настоящее окно Electron с кухней в отдельном процессе</td><td>e2e: окно открылось, кухня отвечает, после выхода кухни нет</td></tr>
+<tr><td>7</td><td>Строгий CSP с хэшами стилей; учения: закрытие, Esc, падение, зависание, навигация</td><td>ноль нарушений CSP; контрольный inline-скрипт заблокирован; все учения проходят</td></tr>
+<tr><td>8</td><td>Сборка AppImage с заваренными fuses; скрипт проверки для тебя</td><td>fuses и состав asar проверены; скрипт синтаксически верен</td></tr>
+</table>
+
+<h2>3. Где чаще всего ломается (Review Focus)</h2>
+<p>Это не написано в спецификации прямо, но первым ударит по живому человеку. Для каждого пункта в плане есть свой тест.</p>
+<div class="card">
+<svg viewBox="0 0 860 300" role="img" aria-label="Пять рискованных ситуаций">
+  <g>
+    <rect x="20" y="15" width="820" height="46" rx="10" class="bb"/><text x="36" y="44"><tspan class="t">Звонок до того, как выдали рацию.</tspan> Зал звонит на кухню сразу при открытии — звонок ждёт в очереди, а не теряется.</text>
+    <rect x="20" y="71" width="820" height="46" rx="10" class="bb"/><text x="36" y="100"><tspan class="t">Сейф не открывается</tspan> (сменили пароль системы) — считаем, что ключа нет; приложение запускается.</text>
+    <rect x="20" y="127" width="820" height="46" rx="10" class="bb"/><text x="36" y="156"><tspan class="t">Esc в диалоге закрытия</tspan> — окно остаётся, выбор не запоминается.</text>
+    <rect x="20" y="183" width="820" height="46" rx="10" class="bb"/><text x="36" y="212"><tspan class="t">Кухня зависла при выходе</tspan> — через 5 секунд её закрывают принудительно, приложение выходит.</text>
+    <rect x="20" y="239" width="820" height="46" rx="10" class="bb"/><text x="36" y="268"><tspan class="t">Испорчен файл настроек</tspan> — считаем «не задано», при закрытии снова спросим.</text>
+  </g>
+</svg>
+</div>
+
+<h2>4. Как зал получает ответ</h2>
+<p>Одна тонкость, ради которой я поменял форму ответа. Ошибка, которая пересекает границу preload → страница (contextBridge), теряет свой тип: приходит просто «какая-то ошибка» без кода. Поэтому preload никогда не «бросает» ошибку, а возвращает конверт <code>{ ok, value }</code> или <code>{ ok: false, error }</code>. Уже на странице конверт превращается обратно в обычную ошибку с кодом.</p>
+<div class="card">
+<svg viewBox="0 0 860 150" role="img" aria-label="Путь ответа: кухня, preload, страница">
+  <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fi"/></marker></defs>
+  <rect x="20" y="40" width="200" height="66" rx="12" class="bc" stroke-width="2"/><text x="120" y="68" text-anchor="middle" class="t">Кухня</text><text x="120" y="88" text-anchor="middle" class="s">ошибка с кодом x.y</text>
+  <rect x="330" y="40" width="200" height="66" rx="12" class="bd" stroke-width="2"/><text x="430" y="68" text-anchor="middle" class="t">preload</text><text x="430" y="88" text-anchor="middle" class="s">конверт { ok: false, error }</text>
+  <rect x="640" y="40" width="200" height="66" rx="12" class="bb" stroke-width="2"/><text x="740" y="68" text-anchor="middle" class="t">Страница</text><text x="740" y="88" text-anchor="middle" class="s">снова ошибка с кодом x.y</text>
+  <line x1="222" y1="73" x2="328" y2="73" class="ln" stroke-width="2" marker-end="url(#m2)"/>
+  <line x1="532" y1="73" x2="638" y2="73" class="ln" stroke-width="2" marker-end="url(#m2)"/>
+  <text x="585" y="62" text-anchor="middle" class="s">граница</text><text x="585" y="128" text-anchor="middle" class="s">конверт её переживает</text>
+</svg>
+</div>
+
+<h2>5. Что я решил сам — проверь</h2>
+<ol class="check">
+  <li><b>Конверт вместо ошибки на границе preload.</b> Причина выше.</li>
+  <li><b>Очередь вызовов до прихода рации.</b> Зал может звонить сразу, звонки ждут.</li>
+  <li><b>Тип <code>window.sb</code> живёт в пакете core-host.</b> Его используют и preload, и страница; другого общего места у них нет.</li>
+  <li><b>Одна папка сборки <code>apps/desktop/dist</code></b> и для запуска из исходников, и для упаковки. Разработка видит ровно то же, что попадёт в AppImage.</li>
+  <li><b>Сборка падает, если демо-код попал в бандл Electron.</b> Это проверка при каждой сборке, а не разовый тест.</li>
+  <li><b>Esc в диалоге = «не закрывать».</b> Ничего не запоминаем.</li>
+  <li><b>Нерасшифровываемый ключ = «ключа нет»,</b> а не падение при старте.</li>
+  <li><b>Никаких тестовых крючков в продукте</b>, кроме отключения lock в песочнице. Зависание кухни имитирует заморозка процесса (SIGSTOP), диалог подменяет сам тест.</li>
+  <li><b>Упакованное приложение в песочнице не запускается</b> (lock его там роняет). Там проверяются только fuses и состав архива; живой запуск — твой скрипт.</li>
+  <li><b>Имена:</b> <code>appId dev.secondbrain.app</code>, название «Second Brain», папка данных <code>~/.config/second-brain</code>. Кухня проверяет очередь раз в 500 мс, как демо.</li>
+  <li><b>Хэши стилей берутся из сообщений Chromium</b>, а не вычисляются по исходникам: так они точно совпадают с тем, что браузер видит.</li>
+</ol>
+
+<h2>6. Чего в плане нет специально</h2>
+<ul>
+  <li>Настоящих коннекторов и чтения твоих сессий — это S2-3. В S2-1 никто не читает <code>~/.codex</code> и <code>~/.claude</code>.</li>
+  <li>Windows и установщиков — S2-7.</li>
+  <li>Автоматического перезапуска кухни — ты решаешь кнопкой.</li>
+</ul>
+</main>
+</body>
+</html>
