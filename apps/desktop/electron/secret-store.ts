@@ -11,6 +11,17 @@ export interface SafeStorageLike {
 
 const FILE = "provider-key.bin";
 
+// Chromium picks basic_text for desktops it does not know; KDE keeps its own kwallet choice.
+export function passwordStoreSwitch(
+  platform: NodeJS.Platform,
+  desktop: string | undefined,
+  hasSwitch: boolean,
+): string | null {
+  if (platform !== "linux" || hasSwitch) return null;
+  const kde = (desktop ?? "").split(":").some((d) => d.toLowerCase() === "kde");
+  return kde ? null : "gnome-libsecret";
+}
+
 export function createSecretStore(o: {
   dir: string;
   safe: SafeStorageLike;

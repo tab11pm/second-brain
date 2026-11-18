@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createSecretStore, type SafeStorageLike } from "./secret-store";
+import { createSecretStore, passwordStoreSwitch, type SafeStorageLike } from "./secret-store";
 
 // Reversible XOR stands in for safeStorage, so tests can check that the file holds no plaintext.
 const xor = (b: Uint8Array) => Buffer.from([...b].map((x) => x ^ 0x5a));
@@ -20,6 +20,24 @@ describe("secret store (linux keyring allowlist)", () => {
   test.each(["gnome_libsecret", "kwallet5"])("keyring backend %s is system", (backend) => {
     const safe = fakeSafe({ getSelectedStorageBackend: () => backend });
     expect(createSecretStore({ dir, safe, platform: "linux", log: vi.fn() }).storage).toBe("system");
+  });
+});
+
+describe("password store switch (linux desktops)", () => {
+  test.each(["ShojiWM", "Hyprland", "ubuntu:GNOME", "", undefined])(
+    "desktop %j gets libsecret",
+    (desktop) => {
+      expect(passwordStoreSwitch("linux", desktop, false)).toBe("gnome-libsecret");
+    },
+  );
+  test.each(["KDE", "kde", "ubuntu:KDE"])("desktop %s keeps Chromium's choice", (desktop) => {
+    expect(passwordStoreSwitch("linux", desktop, false)).toBeNull();
+  });
+  test("an explicit password-store switch is kept", () => {
+    expect(passwordStoreSwitch("linux", "ShojiWM", true)).toBeNull();
+  });
+  test.each(["darwin", "win32"] as const)("platform %s gets no switch", (platform) => {
+    expect(passwordStoreSwitch(platform, "ShojiWM", false)).toBeNull();
   });
 });
 

@@ -21,7 +21,7 @@ import {
 import type { HostState } from "@second-brain/core-host/bridge";
 import type { HostToMain, MainToHost } from "@second-brain/core-host/protocol";
 import { appHeaders, resolveAppPath } from "./app-protocol";
-import { createSecretStore } from "./secret-store";
+import { createSecretStore, passwordStoreSwitch } from "./secret-store";
 import { readCloseAction, writeCloseAction } from "./shell-settings";
 import { strings } from "./strings";
 
@@ -32,6 +32,12 @@ const APP_ORIGIN = "app://host/";
 
 // Must run before ready: the profile directory comes from the app name.
 app.setName(app.isPackaged ? "second-brain" : "second-brain-dev");
+const passwordStore = passwordStoreSwitch(
+  process.platform,
+  process.env.XDG_CURRENT_DESKTOP,
+  app.commandLine.hasSwitch("password-store"),
+);
+if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);

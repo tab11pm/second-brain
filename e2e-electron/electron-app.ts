@@ -67,7 +67,8 @@ export async function startApp(
 ): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({
     executablePath: electronBinary,
-    args: [appDir, "--no-sandbox", "--ozone-platform=headless"],
+    // basic_text never uses D-Bus: e2e must not read or write the host's keyring, and the memory path stays deterministic.
+    args: [appDir, "--no-sandbox", "--ozone-platform=headless", "--password-store=basic_text"],
     env: { ...process.env, SB_TEST_NO_INSTANCE_LOCK: "1", XDG_CONFIG_HOME: profile },
   });
   const page = await app.firstWindow();
