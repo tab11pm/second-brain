@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CirclePause, CirclePlay, Info } from "lucide-react";
 import type { CoreClient, CoreStatus, JobDto } from "@second-brain/plugin-sdk";
 import { Button, DetailsCard, type DetailsRow } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { detailsText } from "../../details-text";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
+import { Background } from "./Background";
 import { Stages } from "./Stages";
 
 const POLL_MS = 1000;
@@ -18,15 +19,18 @@ export function Status() {
   const core = useCore();
   const status = useQuery({ queryKey: qk.status, queryFn: () => core.getStatus(), refetchInterval: POLL_MS });
   const jobs = useQuery({ queryKey: qk.jobs, queryFn: () => core.listJobs(), refetchInterval: POLL_MS });
+  const simulator = useSimulator();
   return (
     <section className="space-y-6">
       <h1 ref={ref} tabIndex={-1}>
         {ru["nav.status"]}
       </h1>
-      <p className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground">
-        <Info aria-hidden="true" className="size-4 shrink-0" />
-        {ru["status.demo"]}
-      </p>
+      {simulator !== null && (
+        <p className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground">
+          <Info aria-hidden="true" className="size-4 shrink-0" />
+          {ru["status.demo"]}
+        </p>
+      )}
       <ScreenState query={status}>
         <ScreenState query={jobs}>
           {status.data && jobs.data && <Body status={status.data} jobs={jobs.data} />}
@@ -87,6 +91,7 @@ function Body({ status, jobs }: { status: CoreStatus; jobs: JobDto[] }) {
         </div>
       </div>
       {act.isError && <p role="alert">{errorText(act.error)}</p>}
+      <Background />
       <Stages status={status} jobs={jobs} />
       <LastErrors errors={status.lastErrors} />
     </div>

@@ -83,6 +83,7 @@ async function start(o: BootOptions): Promise<Extract<BootResult, { status: "rea
     set: (v: string | null) => {
       apiKey = v;
     },
+    storage: "memory" as const,
   };
   const core = await createCore({
     repo,

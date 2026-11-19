@@ -2,6 +2,8 @@ import { useId, useState, type ChangeEvent, type FormEvent, type ReactNode } fro
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProviderSettingsDto, ProviderSettingsInput } from "@second-brain/plugin-sdk";
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -15,7 +17,7 @@ import {
   Input,
   Label,
 } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
@@ -54,10 +56,10 @@ interface FormState {
   currency: string;
 }
 
-function formFrom(s: ProviderSettingsDto): FormState {
+function formFrom(s: ProviderSettingsDto, demo: boolean): FormState {
   return {
-    baseUrl: s.baseUrl === "" ? DEMO_BASE_URL : s.baseUrl,
-    model: s.model === "" ? DEMO_MODEL : s.model,
+    baseUrl: s.baseUrl === "" && demo ? DEMO_BASE_URL : s.baseUrl,
+    model: s.model === "" && demo ? DEMO_MODEL : s.model,
     timeoutMs: String(s.timeoutMs),
     maxInputChars: String(s.maxInputChars),
     tokenLimit: s.tokenLimit === null ? "" : String(s.tokenLimit),
@@ -106,7 +108,8 @@ function ProviderFields({
   const core = useCore();
   const qc = useQueryClient();
   const id = useId();
-  const [form, setForm] = useState<FormState>(() => formFrom(settings));
+  const simulator = useSimulator();
+  const [form, setForm] = useState<FormState>(() => formFrom(settings, simulator !== null));
   const [apiKey, setApiKey] = useState("");
   const [warningOpen, setWarningOpen] = useState(false);
 
@@ -148,7 +151,7 @@ function ProviderFields({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <Label htmlFor={`${id}-baseUrl`}>{ru["provider.baseUrl"]}</Label>
-            <Badge>{ru["provider.demoBadge"]}</Badge>
+            {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
           </div>
           <Input id={`${id}-baseUrl`} value={form.baseUrl} onChange={field("baseUrl")} />
         </div>
@@ -160,13 +163,15 @@ function ProviderFields({
             type="password"
             autoComplete="off"
             value={apiKey}
-            aria-describedby={`${id}-key-note`}
+            aria-describedby={settings.keyStorage === "memory" ? `${id}-key-note` : undefined}
             onChange={(e) => setApiKey(e.target.value)}
           />
           <p className="text-sm">{settings.hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}</p>
-          <p id={`${id}-key-note`} className="text-sm text-muted-foreground">
-            {ru["provider.key.note"]}
-          </p>
+          {settings.keyStorage === "memory" && (
+            <Alert>
+              <AlertDescription id={`${id}-key-note`}>{ru["provider.key.memoryOnly"]}</AlertDescription>
+            </Alert>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -216,7 +221,9 @@ function ProviderFields({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{ru["provider.warning.title"]}</AlertDialogTitle>
-            <AlertDialogDescription>{ru["provider.warning.body"]}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {simulator !== null ? ru["provider.warning.body"] : ru["provider.warning.body.app"]}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{ru["provider.warning.cancel"]}</AlertDialogCancel>

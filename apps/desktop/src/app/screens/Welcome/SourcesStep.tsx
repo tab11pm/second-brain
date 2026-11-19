@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { SourceDto } from "@second-brain/plugin-sdk";
 import { Button, Input, Label } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
@@ -10,9 +10,10 @@ import { ScreenState } from "../../state/ScreenState";
 import { discover } from "./wizard";
 
 export function SourcesStep({ query }: { query: UseQueryResult<SourceDto[]> }) {
+  const simulator = useSimulator();
   return (
     <div className="space-y-4">
-      <p>{ru["welcome.storage"]}</p>
+      <p>{simulator !== null ? ru["welcome.storage"] : ru["welcome.storage.app"]}</p>
       <ScreenState query={query} empty={{ when: query.data?.length === 0, kind: "no_data" }}>
         <ul className="space-y-3">
           {query.data?.map((s) => (

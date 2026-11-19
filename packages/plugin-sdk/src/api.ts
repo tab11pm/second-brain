@@ -203,6 +203,8 @@ export interface ProviderSettingsDto {
   baseUrl: string;
   model: string;
   hasKey: boolean;
+  // Where the key is kept: the OS keyring, or only in memory until the app exits.
+  keyStorage: "system" | "memory";
   timeoutMs: number;
   maxInputChars: number;
   tokenLimit: number | null;

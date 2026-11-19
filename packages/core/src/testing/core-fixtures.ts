@@ -49,6 +49,7 @@ export function setup(o: { repo?: Repository; connector?: FakeConnector; provide
       set: (v) => {
         key = v;
       },
+      storage: "memory",
     },
   };
   return { repo, connector, provider, deps };

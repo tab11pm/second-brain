@@ -3,3 +3,4 @@ export { createFakeConnector, fakeContext } from "./fake-connector";
 export type { FakeConnector, FakeSessionData } from "./fake-connector";
 export { createFakeProvider } from "./fake-provider";
 export type { FakeProvider } from "./fake-provider";
+export { setup } from "./core-fixtures";

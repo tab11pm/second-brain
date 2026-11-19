@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ProjectDto } from "@second-brain/plugin-sdk";
 import { Button } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { draftFrom, toSelection, type Draft } from "../../project-draft";
 import { markOnboarded } from "../../onboarding";
@@ -26,6 +26,7 @@ const stepOf = (n: Step) => ru["welcome.stepOf"]!.replace("{n}", String(n)).repl
 export function Welcome() {
   const ref = useRouteFocus();
   const core = useCore();
+  const simulator = useSimulator();
   // Runs on mount and is not refetched: a refetch would clear the selection the user is making.
   const discovery = useQuery({
     queryKey: qk.discovery,
@@ -38,7 +39,7 @@ export function Welcome() {
       <h1 ref={ref} tabIndex={-1}>
         {ru["nav.welcome"]}
       </h1>
-      <p className="max-w-2xl">{ru["welcome.intro"]}</p>
+      <p className="max-w-2xl">{simulator !== null ? ru["welcome.intro"] : ru["welcome.intro.app"]}</p>
       <ScreenState query={discovery}>
         <Wizard />
       </ScreenState>

@@ -4,13 +4,16 @@
     { "path": "./packages/plugin-sdk" },
     { "path": "./packages/core" },
     { "path": "./packages/ui" },
+    { "path": "./apps/core-host" },
     { "path": "./apps/desktop" },
+    { "path": "./apps/desktop/electron" },
     { "path": "./plugins/codex" },
     { "path": "./plugins/claude-code" },
     { "path": "./plugins/openai-compatible" },
     { "path": "./plugins/dashboard" },
     { "path": "./examples/plugin-template" },
     { "path": "./examples/incompatible-plugin" },
-    { "path": "./e2e" }
+    { "path": "./e2e" },
+    { "path": "./e2e-electron" }
   ]
 }
