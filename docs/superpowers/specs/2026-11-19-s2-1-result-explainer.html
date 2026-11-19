@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S2-1 результат простыми словами</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #d8d4ca;
+  --main: #3b6fd8; --main-soft: #e3ecfc;
+  --ui: #1f9d74; --ui-soft: #dff4ec;
+  --core: #d9822b; --core-soft: #fbeedd;
+  --bad: #c9372c; --bad-soft: #fbe3e1;
+  --off: #9aa0a8; --off-soft: #eceae5;
+  --gold: #b88a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+    --main: #7aa5ff; --main-soft: #1d2b47;
+    --ui: #4fd1a5; --ui-soft: #173a30;
+    --core: #f0a65a; --core-soft: #3d2b17;
+    --bad: #ff7b70; --bad-soft: #43201d;
+    --off: #6f7680; --off-soft: #262a31;
+    --gold: #e6c04a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+  --main: #7aa5ff; --main-soft: #1d2b47;
+  --ui: #4fd1a5; --ui-soft: #173a30;
+  --core: #f0a65a; --core-soft: #3d2b17;
+  --bad: #ff7b70; --bad-soft: #43201d;
+  --off: #6f7680; --off-soft: #262a31;
+  --gold: #e6c04a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.35rem; margin: 48px 0 12px; }
+h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+p, li { color: var(--ink); }
+.lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 24px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+.meta { background: var(--core-soft); border-left: 4px solid var(--core); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+.meta b { color: var(--core); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--ink); font: 15px system-ui, sans-serif; }
+svg .small { font-size: 13px; fill: var(--muted); }
+svg .title { font-weight: 700; font-size: 16px; }
+.b-main { fill: var(--main-soft); stroke: var(--main); }
+.b-ui { fill: var(--ui-soft); stroke: var(--ui); }
+.b-core { fill: var(--core-soft); stroke: var(--core); }
+.b-bad { fill: var(--bad-soft); stroke: var(--bad); }
+.b-off { fill: var(--off-soft); stroke: var(--off); stroke-dasharray: 5 4; }
+.b-card { fill: var(--card); stroke: var(--line); }
+.l-main { stroke: var(--main); } .l-ui { stroke: var(--ui); } .l-core { stroke: var(--core); }
+.l-bad { stroke: var(--bad); } .l-ink { stroke: var(--muted); }
+.f-main { fill: var(--main); } .f-ui { fill: var(--ui); } .f-core { fill: var(--core); }
+.f-bad { fill: var(--bad); } .f-gold { fill: var(--gold); } .f-ink { fill: var(--muted); }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .95rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+.pass { color: var(--ui); font-weight: 700; white-space: nowrap; }
+code { font: .9em ui-monospace, "JetBrains Mono", monospace; background: var(--off-soft); padding: 1px 5px; border-radius: 5px; }
+.check li { margin: 10px 0; }
+.check b { color: var(--main); }
+.together { color: var(--muted); font-size: .95rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+dt { font-weight: 700; } dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) { dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>S2-1: оболочка Electron, результат простыми словами</h1>
+<p class="lead">Итог ветки <code>stage2/s2-1-electron-shell</code>. Пояснение к спецификации <code>2026-11-18-s2-1-electron-shell-design.md</code> и к проверкам вне песочницы. Здесь нет новых решений: только то, что уже сделано, на картинках и через сравнения.</p>
+
+<div class="meta"><b>Главная метафора — тот же ресторан.</b> <b>Зал</b> — окно, где сидит гость (ты). <b>Кухня</b> — ядро (core-host), которое готовит поиск и задания. <b>Администратор</b> — главный процесс Electron (main): открывает и закрывает ресторан, выдаёт залу и кухне рации и хранит сейф с ключом.</div>
+
+<h2>1. Что получилось</h2>
+<div class="card">
+<p>Приложение теперь настоящая программа для рабочего стола, а не вкладка в браузере. Ядро работает в отдельном процессе, поэтому интерфейс не зависает, когда ядру есть чем заняться. Ключ модели хранится в системном хранилище паролей, а не в открытом файле. При первом закрытии окно спрашивает, выйти или остаться в фоне, а в фоне работает значок в трее. Данные пока живут только в памяти и сбрасываются при выходе; это первый пункт следующего этапа. Работу проверили тестами и вне песочницы агента, на упакованной сборке.</p>
+</div>
+
+<h2>2. Кто с кем говорит</h2>
+<div class="card">
+<svg viewBox="0 0 560 475" role="img" aria-label="Схема процессов: главный процесс, окно, ядро, сейф и системное хранилище паролей, значок в трее">
+  <defs>
+    <marker id="p1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  </defs>
+  <!-- keyring -->
+  <rect x="20" y="10" width="520" height="60" rx="12" class="b-card" stroke-width="2"/>
+  <text x="280" y="36" text-anchor="middle" class="title">Системное хранилище паролей</text>
+  <text x="280" y="58" text-anchor="middle" class="small">GNOME Keyring или KWallet (Linux)</text>
+  <!-- safeStorage -->
+  <rect x="20" y="110" width="520" height="60" rx="12" class="b-main" stroke-width="2"/>
+  <text x="280" y="136" text-anchor="middle" class="title">safeStorage (внутри main)</text>
+  <text x="280" y="158" text-anchor="middle" class="small">шифрует ключ; пароль шифрования берёт из хранилища</text>
+  <line x1="280" y1="70" x2="280" y2="110" class="l-ink" stroke-width="1.8" marker-start="url(#p1)" marker-end="url(#p1)"/>
+  <!-- main -->
+  <rect x="20" y="200" width="370" height="80" rx="14" class="b-main" stroke-width="2"/>
+  <text x="205" y="228" text-anchor="middle" class="title">Главный процесс (main)</text>
+  <text x="205" y="250" text-anchor="middle" class="small">окно, выдача раций, ключ, выход</text>
+  <line x1="280" y1="170" x2="280" y2="200" class="l-ink" stroke-width="1.8" marker-start="url(#p1)" marker-end="url(#p1)"/>
+  <!-- tray -->
+  <rect x="410" y="200" width="130" height="80" rx="12" class="b-card" stroke-width="2"/>
+  <text x="475" y="226" text-anchor="middle" class="title">Трей</text>
+  <text x="475" y="248" text-anchor="middle" class="small">«Открыть»</text>
+  <text x="475" y="266" text-anchor="middle" class="small">«Выйти»</text>
+  <line x1="390" y1="240" x2="410" y2="240" class="l-ink" stroke-width="1.8" marker-end="url(#p1)"/>
+  <!-- window -->
+  <rect x="20" y="330" width="220" height="90" rx="14" class="b-ui" stroke-width="2"/>
+  <text x="130" y="356" text-anchor="middle" class="title">Окно (renderer)</text>
+  <text x="130" y="378" text-anchor="middle" class="small">React, песочница</text>
+  <text x="130" y="396" text-anchor="middle" class="small">ни файлов, ни ключей</text>
+  <!-- core -->
+  <rect x="320" y="330" width="220" height="90" rx="14" class="b-core" stroke-width="2"/>
+  <text x="430" y="356" text-anchor="middle" class="title">Ядро (core-host)</text>
+  <text x="430" y="378" text-anchor="middle" class="small">utilityProcess, без React</text>
+  <text x="430" y="396" text-anchor="middle" class="small">данные пока в памяти</text>
+  <!-- main hands out ports -->
+  <line x1="130" y1="280" x2="130" y2="330" class="l-ink" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#p1)"/>
+  <text x="140" y="312" class="small">выдал порт</text>
+  <line x1="370" y1="280" x2="370" y2="330" class="l-ink" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#p1)"/>
+  <text x="380" y="312" class="small">выдал порт</text>
+  <!-- MessagePort -->
+  <line x1="240" y1="375" x2="320" y2="375" class="l-ui" stroke-width="4"/>
+  <circle cx="240" cy="375" r="6" class="f-ui"/><circle cx="320" cy="375" r="6" class="f-core"/>
+  <text x="280" y="445" text-anchor="middle" class="title">MessagePort: прямая рация</text>
+  <text x="280" y="465" text-anchor="middle" class="small">один порт на окно; запросы, ответы и события идут мимо main</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Почему кухня отдельно</h3><p>Если повар задумается над тяжёлым заказом, зал не должен замирать. Отдельный процесс — отдельная комната: интерфейс остаётся отзывчивым.</p></div>
+  <div class="card"><h3>Почему кухня пока «пустая»</h3><p>Настоящие продукты (источники, поиск, MCP) появятся в следующих этапах. Всё, что сделано в ресторане, забывается при выходе до S2-2.</p></div>
+</div>
+
+<h2>3. Ключ от модели: путь в сейф</h2>
+<p>Ключ API — как ключ от склада. Ты вводишь его на экране «Модель». Кухня передаёт его администратору, а тот прячет в системный сейф (safeStorage). Ключ не попадает в переменные окружения, в строку запуска и в журнал.</p>
+<div class="card">
+<svg viewBox="0 0 560 425" role="img" aria-label="Путь ключа: ввод, ядро, main, шифрование, файл и пароль в хранилище; ветка без хранилища только в памяти">
+  <defs>
+    <marker id="k1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  </defs>
+  <rect x="20" y="10" width="520" height="50" rx="12" class="b-card" stroke-width="2"/>
+  <text x="280" y="40" text-anchor="middle" class="title">1. Вы вводите ключ на экране «Модель»</text>
+  <line x1="280" y1="60" x2="280" y2="80" class="l-ink" stroke-width="1.8" marker-end="url(#k1)"/>
+  <rect x="20" y="80" width="520" height="50" rx="12" class="b-core" stroke-width="2"/>
+  <text x="280" y="110" text-anchor="middle" class="title">2. Ядро принимает ключ и передаёт его main</text>
+  <line x1="280" y1="130" x2="280" y2="150" class="l-ink" stroke-width="1.8" marker-end="url(#k1)"/>
+  <rect x="20" y="150" width="370" height="60" rx="12" class="b-main" stroke-width="2"/>
+  <text x="205" y="176" text-anchor="middle" class="title">3. Main: safeStorage шифрует</text>
+  <text x="205" y="196" text-anchor="middle" class="small">если хранилище настоящее (не basic_text)</text>
+  <line x1="390" y1="180" x2="410" y2="180" class="l-ink" stroke-width="1.8" marker-end="url(#k1)"/>
+  <text x="400" y="144" text-anchor="middle" class="small">basic_text</text>
+  <rect x="410" y="150" width="130" height="60" rx="12" class="b-off" stroke-width="2"/>
+  <text x="475" y="174" text-anchor="middle" class="title">только память</text>
+  <text x="475" y="195" text-anchor="middle" class="small">файл не создаётся</text>
+  <line x1="130" y1="210" x2="130" y2="250" class="l-ink" stroke-width="1.8" marker-end="url(#k1)"/>
+  <line x1="330" y1="210" x2="330" y2="250" class="l-ink" stroke-width="1.8" marker-end="url(#k1)"/>
+  <rect x="20" y="250" width="250" height="80" rx="12" class="b-ui" stroke-width="2"/>
+  <text x="145" y="276" text-anchor="middle" class="title">provider-key.bin</text>
+  <text x="145" y="296" text-anchor="middle" class="small">только шифротекст</text>
+  <text x="145" y="314" text-anchor="middle" class="small">права доступа 600</text>
+  <rect x="290" y="250" width="250" height="80" rx="12" class="b-ui" stroke-width="2"/>
+  <text x="415" y="276" text-anchor="middle" class="title">Пароль в хранилище ОС</text>
+  <text x="415" y="296" text-anchor="middle" class="small">Chromium берёт его из keyring</text>
+  <text x="415" y="314" text-anchor="middle" class="small">открытого ключа здесь нет</text>
+  <rect x="20" y="350" width="520" height="60" rx="12" class="b-card" stroke-width="2"/>
+  <text x="280" y="374" text-anchor="middle" class="title">При запуске путь обратный</text>
+  <text x="280" y="396" text-anchor="middle" class="small">main читает файл, keyring даёт пароль, main расшифровывает и передаёт ключ ядру</text>
+</svg>
+</div>
+
+<h2>4. Проверки снаружи песочницы</h2>
+<p>Эти проверки запускает твой скрипт в обычном терминале, на упакованной сборке и с временным профилем. Результат: <b>7 из 7 PASS</b> (прогон 6).</p>
+<div class="tablewrap">
+<table>
+  <tr><th>№</th><th>Что проверили</th><th>Простыми словами</th><th>Итог</th></tr>
+  <tr><td>1</td><td>Chromium sandbox</td><td>Песочница браузерного движка работает, без <code>--no-sandbox</code>.</td><td class="pass">PASS</td></tr>
+  <tr><td>2</td><td>Одна копия</td><td>Второй запуск не создаёт второй процесс, а открывает уже работающее окно.</td><td class="pass">PASS</td></tr>
+  <tr><td>3</td><td>Ключ после перезапуска</td><td>Ключ пережил перезапуск, а в файле нет открытого текста.</td><td class="pass">PASS</td></tr>
+  <tr><td>4</td><td>После «Выйти»</td><td>Процесса ядра не осталось.</td><td class="pass">PASS</td></tr>
+  <tr><td>5</td><td>Ядро убили <code>kill -9</code></td><td>Интерфейс показывает ошибку, «Перезапустить» поднимает ядро.</td><td class="pass">PASS</td></tr>
+  <tr><td>6</td><td>Предохранители (fuses)</td><td>Переключатели сборки стоят так, как записано в плане.</td><td class="pass">PASS</td></tr>
+  <tr><td>7</td><td>Фон, трей, «Открыть», «Выйти»</td><td>Значок в трее виден, «Открыть» возвращает окно, «Выйти» завершает приложение.</td><td class="pass">PASS</td></tr>
+</table>
+</div>
+
+<h2>5. Что пошло не так по дороге и как исправили</h2>
+<ul>
+  <li><b>Неизвестный рабочий стол (ShojiWM).</b> Chromium выбрал хранилище <code>basic_text</code>, то есть шифрование с паролем, зашитым в программу. Исправление: просим Chromium использовать libsecret, если рабочий стол не KDE.</li>
+  <li><b>Проверка 7 ждала диалог каждый раз.</b> Диалог первого закрытия появляется один раз; выбор запоминается.</li>
+  <li><b>Проверка 4 путала закрытие окна и выход.</b> Тексты стали понятнее: закрыть окно и выйти из приложения — разные действия.</li>
+  <li><b>Проверка 3 снова открывала мастер настройки.</b> Ядро забывает настройки при перезапуске, поэтому проверка теперь решает по журналу, а не по экрану.</li>
+  <li><b>Демо-текст в настоящем приложении.</b> Тексты демо убрали из настоящего приложения.</li>
+</ul>
+
+<h2>6. Что пока не сделано</h2>
+<ul>
+  <li><b>Настройки и онбординг сбрасываются при перезапуске.</b> Это первый пункт S2-2 (SQLite).</li>
+  <li><b>AppImage не собран.</b> В песочнице нет доступа к GitHub, поэтому собрана только распакованная сборка. AppImage соберём на машине с доступом к GitHub.</li>
+  <li><b>Демо-тест в браузере нестабилен.</b> Один тест иногда падает на перезагрузке страницы; это известная проблема, её не чинили.</li>
+  <li><b>Electron 45 отмечает синхронный API safeStorage как устаревший.</b> Перейдём на асинхронный позже.</li>
+</ul>
+
+<h2>7. Проверьте эти решения</h2>
+<p>Эти решения я принял сам. Посмотри их перед слиянием.</p>
+<ol class="check">
+  <li><b>Список разрешённых хранилищ.</b> Только <code>gnome_libsecret</code>, <code>kwallet</code>, <code>kwallet5</code>, <code>kwallet6</code>. <code>basic_text</code> — только память, никогда не записывается на диск.</li>
+  <li><b>E2E-тесты всегда с <code>--password-store=basic_text</code>.</b> Так тесты не трогают твою настоящую связку ключей.</li>
+  <li><b>Строки диагностики в журнале.</b> Пишутся вид хранилища и результат загрузки ключа, но не сам ключ.</li>
+  <li><b>Скрипт проверки никогда не удаляет записи keyring.</b> Он только показывает их и подсказывает открыть Seahorse. Команда <code>secret-tool clear</code> удалила бы и настоящую запись Chromium.</li>
+  <li><b>E2E при первом закрытии проверяет только ответ «выйти».</b> Ответ «в фон» покрыт проверкой 7 вне песочницы, потому что трей в песочнице роняет Electron.</li>
+  <li><b>Собрана только распакованная Linux-сборка.</b> AppImage отложен до машины с доступом к GitHub.</li>
+  <li><b>Electron закреплён точно: 45.3.1.</b> Без плавающих версий.</li>
+  <li><b>Отдельного ревьюера всей ветки не было.</b> Каждую задачу проверил оркестратор сам.</li>
+</ol>
+<p class="together"><b>Решили вместе:</b> на Linux-рабочих столах, кроме KDE, приложение передаёт Chromium флаг <code>--password-store=gnome-libsecret</code>. Это твой выбор, поэтому в список выше он не входит.</p>
+
+<h2>8. Что дальше</h2>
+<div class="card">
+<p>Если всё устраивает, ветку вливаем в <code>main</code>. Затем начинаем S2-2: SQLite, с сохранения настроек и онбординга.</p>
+</div>
+
+<h2>Словарик</h2>
+<dl>
+  <dt>main</dt><dd>главный процесс Electron; администратор</dd>
+  <dt>renderer / окно</dt><dd>страница с интерфейсом; зал</dd>
+  <dt>core-host</dt><dd>отдельный процесс с ядром; кухня</dd>
+  <dt>utilityProcess</dt><dd>способ Electron запустить отдельную «комнату» для ядра</dd>
+  <dt>MessagePort</dt><dd>один конец рации; пара портов — две связанные рации</dd>
+  <dt>safeStorage</dt><dd>системный сейф Electron для секретов</dd>
+  <dt>keyring</dt><dd>хранилище паролей рабочего стола (GNOME Keyring, KWallet)</dd>
+  <dt>basic_text</dt><dd>режим Chromium, в котором шифрование держится на пароле, зашитом в программу; мы его не считаем защитой</dd>
+  <dt>fuses</dt><dd>заваренные переключатели внутри файла приложения</dd>
+  <dt>AppImage</dt><dd>приложение для Linux одним файлом</dd>
+</dl>
+
+</main>
+</body>
+</html>
