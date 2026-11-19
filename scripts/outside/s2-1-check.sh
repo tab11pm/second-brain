@@ -17,7 +17,7 @@ cat <<'EOF'
 
 ВНИМАНИЕ: проверка 3 сохранит в системном хранилище ключей (keyring) пароль шифрования,
 который использует приложение: запись Chromium «Safe Storage» для приложения second-brain.
-Команда её удаления будет выведена в конце.
+Подсказка по удалению записи будет выведена в конце; скрипт ничего не удаляет.
 
 Приложение запускается с временными HOME и XDG_CONFIG_HOME. Настоящий профиль
 (~/.config/second-brain*), ~/.codex и ~/.claude скрипт не читает и не меняет.
@@ -93,6 +93,7 @@ main_procs() {
 alive() { [[ -d /proc/$1 ]] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null; }
 has_renderer() { [[ -n "$(find_procs "--type=renderer")" ]]; }
 nothing_left() { [[ -z "$(mine)" ]]; }
+main_gone() { ! alive "$1"; }
 wait_until() {
   local t=$1 i
   shift
@@ -129,23 +130,9 @@ keyring_hint() {
     echo "Удалите запись «Safe Storage» вручную через менеджер паролей."
     return 0
   fi
-  local out attr
-  out=$(secret-tool search --all xdg:schema "$SCHEMA" 2>/dev/null | grep -E '^(label|attribute\.application) = ' || true)
-  if [[ -z $out ]]; then
-    echo "Запись «Safe Storage» по схеме $SCHEMA не найдена. Чтобы найти её вручную:"
-    echo "  secret-tool search --all application $APP"
-    echo "  secret-tool search --all label \"Safe Storage\""
-    return 0
-  fi
-  echo "Найденная запись (выводятся только метка и приложение, секрет не выводится):"
-  echo "$out"
-  attr=$(echo "$out" | awk -F' = ' '/^attribute\.application = /{print $2; exit}')
-  if [[ -n $attr ]]; then
-    echo "Команда удаления записи (выполните, если она больше не нужна):"
-    echo "  secret-tool clear xdg:schema $SCHEMA application \"$attr\""
-  else
-    echo "Атрибут application не найден. Полный список: secret-tool search --all xdg:schema $SCHEMA"
-  fi
+  echo "Записи keyring по схеме $SCHEMA (секрет не выводится):"
+  secret-tool search --all xdg:schema "$SCHEMA" 2>/dev/null | grep -E '^(\[|label = |created = )' || echo "  записей нет"
+  echo "secret-tool clear здесь не подходит: у записей одинаковые атрибуты, он удалит их все, включая запись настоящего Chromium. Если запись приложения нужно убрать, удалите в Seahorse («Пароли и ключи») запись с датой создания этого прогона (время в списке — UTC). Скрипт ничего не удаляет."
 }
 cleanup() {
   set +e
@@ -259,7 +246,8 @@ if ((ok3)); then echo "  provider-key.bin есть, открытого текс�
 if command -v secret-tool >/dev/null 2>&1; then
   echo "  записей keyring по схеме $SCHEMA: $(secret-tool search --all xdg:schema "$SCHEMA" 2>/dev/null | grep -c '^label = ' || true)"
 fi
-pause "Теперь закройте приложение: Ctrl+Q или Alt → «Выйти» в меню. Затем нажмите Enter здесь."
+pause "Теперь закройте приложение целиком (не только окно): щёлкните в окно Second Brain и нажмите Ctrl+Q. Если появился диалог «Закрыть окно», выберите «Выходить». Когда окно исчезнет, нажмите Enter здесь."
+wait_until 10 main_gone "$MAIN_A" || true
 
 # Проверка 4: после «Выйти» нет процессов core-host (сравниваем с PID, которые видели).
 step 4 "После «Выйти» нет процесса core-host"
@@ -289,7 +277,8 @@ echo "Запуск B: тот же профиль, после перезапус�
 launch
 MAIN_B=$LAST
 wait_until 40 has_renderer || true
-if [[ $ok3 == 1 ]] && ask "В приложении на экране «Модель» ключ отображается как сохранённый, без предупреждения «Системное хранилище ключей недоступно»?"; then
+echo "Если откроется мастер «Первый запуск» — это нормально: он показывается, пока его не пройти до конца. Слева в меню выберите «Модель»."
+if [[ $ok3 == 1 ]] && ask "На экране «Модель» под полем ключа написано «Ключ задан», и нет жёлтого предупреждения «Системное хранилище ключей недоступно»?"; then
   res 3 PASS "ключ сохранился после перезапуска; файл без открытого текста, права 600"
 else
   res 3 FAIL "${why3:-после перезапуска ключ не отображается или показано предупреждение о памяти}"
