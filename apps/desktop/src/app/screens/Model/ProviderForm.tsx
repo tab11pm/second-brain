@@ -56,10 +56,10 @@ interface FormState {
   currency: string;
 }
 
-function formFrom(s: ProviderSettingsDto): FormState {
+function formFrom(s: ProviderSettingsDto, demo: boolean): FormState {
   return {
-    baseUrl: s.baseUrl === "" ? DEMO_BASE_URL : s.baseUrl,
-    model: s.model === "" ? DEMO_MODEL : s.model,
+    baseUrl: s.baseUrl === "" && demo ? DEMO_BASE_URL : s.baseUrl,
+    model: s.model === "" && demo ? DEMO_MODEL : s.model,
     timeoutMs: String(s.timeoutMs),
     maxInputChars: String(s.maxInputChars),
     tokenLimit: s.tokenLimit === null ? "" : String(s.tokenLimit),
@@ -109,7 +109,7 @@ function ProviderFields({
   const qc = useQueryClient();
   const id = useId();
   const simulator = useSimulator();
-  const [form, setForm] = useState<FormState>(() => formFrom(settings));
+  const [form, setForm] = useState<FormState>(() => formFrom(settings, simulator !== null));
   const [apiKey, setApiKey] = useState("");
   const [warningOpen, setWarningOpen] = useState(false);
 
@@ -221,7 +221,9 @@ function ProviderFields({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{ru["provider.warning.title"]}</AlertDialogTitle>
-            <AlertDialogDescription>{ru["provider.warning.body"]}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {simulator !== null ? ru["provider.warning.body"] : ru["provider.warning.body.app"]}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{ru["provider.warning.cancel"]}</AlertDialogCancel>

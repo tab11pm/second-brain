@@ -216,8 +216,8 @@ fi
 
 # Проверка 3: ключ в системном keyring, в файле нет открытого текста.
 step 3 "Ключ через системный keyring переживает перезапуск"
-echo "В приложении откройте экран «Модель», введите тестовый ключ, например sk-test-probe-7f3a9,"
-echo "и нажмите «Сохранить». Настоящий ключ не вводите."
+echo "В приложении откройте экран «Модель» и заполните: адрес https://api.example.invalid/v1, модель test, ключ — тестовый, например sk-test-probe-7f3a9."
+echo "Нажмите «Сохранить» и подтвердите предупреждение. Настоящий ключ не вводите."
 pause "Когда сохранили, нажмите Enter здесь."
 KEY=""
 read -r -s -p "Введите тот же тестовый ключ здесь (ввод скрыт): " KEY || KEY=""
@@ -274,15 +274,39 @@ wait "$MAIN_A" 2>/dev/null || true
 # Запуск B: тот же профиль, после перезапуска.
 echo
 echo "Запуск B: тот же профиль, после перезапуска."
+log_from=$(( $(wc -l < "$LOG") + 1 ))
 launch
 MAIN_B=$LAST
 wait_until 40 has_renderer || true
-echo "Если откроется мастер «Первый запуск» — это нормально: он показывается, пока его не пройти до конца. Слева в меню выберите «Модель»."
-if [[ $ok3 == 1 ]] && ask "На экране «Модель» под полем ключа написано «Ключ задан», и нет жёлтого предупреждения «Системное хранилище ключей недоступно»?"; then
-  res 3 PASS "ключ сохранился после перезапуска; файл без открытого текста, права 600"
+# Приложение пишет строки о ключе при старте и при чтении; ждём строку о чтении из запуска B.
+new_log() { tail -n +"$log_from" "$LOG" 2>/dev/null || true; }
+key_logged() { grep -aq 'provider key:' <<<"$(new_log)"; }
+wait_until 20 key_logged || true
+new_keys=$(grep -aE 'key storage:|provider key:' <<<"$(new_log)" || true)
+reasons=""
+add_reason() { reasons="${reasons:+$reasons; }$1"; }
+((ok3)) || add_reason "$why3"
+launch_ok=0
+if grep -aq 'key storage: system' <<<"$new_keys" && grep -aq 'provider key: loaded' <<<"$new_keys"; then
+  launch_ok=1
+elif grep -aq 'key storage: memory' <<<"$new_keys"; then
+  add_reason "хранилище — только память"
+elif grep -aq 'provider key: read failed' <<<"$new_keys"; then
+  add_reason "ключ не расшифрован (read failed)"
+elif grep -aq 'provider key: none' <<<"$new_keys"; then
+  add_reason "файл ключа не найден"
+elif [[ -z $new_keys ]]; then
+  add_reason "приложение не записало строку о ключе"
 else
-  res 3 FAIL "${why3:-после перезапуска ключ не отображается или показано предупреждение о памяти}"
+  add_reason "строки о ключе неполные"
 fi
+if ((ok3 && launch_ok)); then
+  res 3 PASS "ключ прочитан из keyring после перезапуска; файл без открытого текста, права 600"
+else
+  res 3 FAIL "${reasons:-неизвестная причина}"
+fi
+echo "Строки ключа после перезапуска:"
+if [[ -n $new_keys ]]; then sed 's/^/  /' <<<"$new_keys"; else echo "  нет"; fi
 
 # Проверка 5: kill -9 core-host -> ошибка в интерфейсе, «Перезапустить» поднимает ядро.
 step 5 "kill -9 core-host: ошибка и перезапуск ядра"

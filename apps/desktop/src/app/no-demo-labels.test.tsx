@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Routes } from "react-router";
 import type { CoreClient, PluginDto, ProjectDto, ProviderSettingsDto, UsageSummary } from "@second-brain/plugin-sdk";
@@ -93,6 +93,49 @@ describe.each(SCREENS)("$path without the demo", ({ path, heading, core, ready }
     await screen.findByRole("heading", { level: 1, name: heading });
     await ready();
     expect(document.body.textContent).not.toMatch(/демо/i);
+  });
+});
+
+// The first-run wizard and the model form: their text must not mention the demo, and the form starts empty.
+const DEMO_WORDS = /демо|IndexedDB|браузер|demo\.invalid/i;
+const BLANK_SETTINGS: ProviderSettingsDto = { ...SETTINGS, baseUrl: "", model: "" };
+
+describe("no demo in the real app's first run and model form", () => {
+  it("wizard shows no demo wording through the model step", async () => {
+    renderWithApp(<Routes>{appRouteElements}</Routes>, {
+      route: "/welcome",
+      onboarded: false,
+      simulator: null,
+      mcp: null,
+      shell: createFakeShell(),
+      core: createFakeCore({ getProviderSettings: async () => BLANK_SETTINGS, runSync: async () => {} }),
+    });
+    await screen.findByRole("heading", { level: 2, name: ru["welcome.step.1"]! });
+    expect(document.body.textContent).not.toMatch(DEMO_WORDS);
+    for (const step of [2, 3, 4]) {
+      fireEvent.click(screen.getByRole("button", { name: ru["welcome.next"]! }));
+      await screen.findByRole("heading", { level: 2, name: ru[`welcome.step.${step}`]! });
+    }
+    fireEvent.click(await screen.findByRole("button", { name: ru["welcome.setupModel"]! }));
+    const baseUrl = (await screen.findByLabelText(ru["provider.baseUrl"]!)) as HTMLInputElement;
+    expect(baseUrl.value).toBe("");
+    expect(document.body.textContent).not.toMatch(DEMO_WORDS);
+  });
+
+  it("model screen starts with an empty base URL", async () => {
+    renderWithApp(<Routes>{appRouteElements}</Routes>, {
+      route: "/model",
+      simulator: null,
+      mcp: null,
+      shell: createFakeShell(),
+      core: createFakeCore({ getProviderSettings: async () => BLANK_SETTINGS }),
+    });
+    const baseUrl = (await screen.findByLabelText(ru["provider.baseUrl"]!)) as HTMLInputElement;
+    expect(baseUrl.value).toBe("");
+    expect(document.body.textContent).not.toMatch(DEMO_WORDS);
+    fireEvent.click(screen.getByRole("button", { name: ru["provider.save"]! }));
+    await screen.findByText(ru["provider.warning.title"]!);
+    expect(document.body.textContent).not.toMatch(DEMO_WORDS);
   });
 });
 
