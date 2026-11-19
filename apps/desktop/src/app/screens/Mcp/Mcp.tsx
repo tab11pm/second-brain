@@ -3,20 +3,22 @@ import { DetailsCard, Label, Switch } from "@second-brain/ui";
 import { detailsText } from "../../details-text";
 import { ru } from "../../i18n/ru";
 import { useRouteFocus } from "../../use-route-focus";
+import { useMcp } from "../../core-context";
 import { McpConfig } from "./McpConfig";
 import { McpSandbox } from "./McpSandbox";
 
 export function Mcp() {
   const ref = useRouteFocus();
   const [closed, setClosed] = useState(false);
+  const mcp = useMcp();
   return (
     <section className="space-y-8">
       <h1 ref={ref} tabIndex={-1}>
         {ru["nav.mcp"]}
       </h1>
-      <McpStatus closed={closed} onClosedChange={setClosed} />
+      {mcp !== null && <McpStatus closed={closed} onClosedChange={setClosed} />}
       <McpConfig />
-      <McpSandbox closed={closed} />
+      {mcp !== null && <McpSandbox closed={closed} mcp={mcp} />}
     </section>
   );
 }

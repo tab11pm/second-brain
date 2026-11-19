@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProviderSettingsDto, UsageSummary } from "@second-brain/plugin-sdk";
 import { SbError } from "@second-brain/plugin-sdk";
 import { Badge, Button, DetailsCard, type DetailsRow } from "@second-brain/ui";
-import { useCore } from "../../core-context";
+import { useCore, useSimulator } from "../../core-context";
 import { detailsText } from "../../details-text";
 import { formatMoney } from "../../format";
 import { ru } from "../../i18n/ru";
@@ -49,6 +49,7 @@ function ProviderStatus({ settings }: { settings: ProviderSettingsDto }) {
 
 function ConnectionCheck() {
   const core = useCore();
+  const simulator = useSimulator();
   const check = useMutation({ mutationFn: () => core.testProvider() });
   return (
     <section className="space-y-2 rounded-md border bg-card p-4">
@@ -56,7 +57,7 @@ function ConnectionCheck() {
         <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
           {ru["model.check"]}
         </Button>
-        <Badge>{ru["provider.demoBadge"]}</Badge>
+        {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
       </div>
       {check.isError && <p role="alert">{errorText(check.error)}</p>}
       {check.data &&

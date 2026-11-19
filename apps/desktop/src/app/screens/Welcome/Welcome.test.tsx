@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Routes } from "react-router";
 import type { CoreClient, ProjectDto, ProviderSettingsDto, SourceDto } from "@second-brain/plugin-sdk";
 import { appRouteElements } from "../../routes";
-import { bootTestDemo } from "../../testing/demo-core";
+import { bootTestDemo } from "../../../demo/test-core";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 
 afterEach(() => {
@@ -63,6 +63,7 @@ const SETTINGS: ProviderSettingsDto = {
   baseUrl: "https://demo.invalid/v1",
   model: "demo-model",
   hasKey: false,
+  keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 2000,
   tokenLimit: null,

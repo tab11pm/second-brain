@@ -1,17 +1,28 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { SbBridge } from "@second-brain/core-host/bridge";
 import type { CoreClient, CoreEvent, PluginModule } from "@second-brain/plugin-sdk";
 import type { BootResult } from "../demo/boot";
 import type { Simulator } from "../demo/simulator";
 import { qk } from "./queries";
 
-export type ReadyBoot = Extract<BootResult, { status: "ready" }>;
+// Type-only: the demo's MCP boot shape. Services that the demo alone provides are null outside it.
+export type McpBoot = Extract<BootResult, { status: "ready" }>["mcp"];
+
+export interface AppBoot {
+  core: CoreClient;
+  simulator: Simulator | null;
+  uiPlugins: PluginModule[];
+  mcp: McpBoot | null;
+  shell: SbBridge | null;
+}
 
 interface CoreContextValue {
   core: CoreClient;
-  simulator: Simulator;
+  simulator: Simulator | null;
   uiPlugins: PluginModule[];
-  mcp: ReadyBoot["mcp"];
+  mcp: McpBoot | null;
+  shell: SbBridge | null;
 }
 
 const CoreContext = createContext<CoreContextValue | null>(null);
@@ -26,7 +37,7 @@ const STALE: Record<CoreEvent["type"], (readonly unknown[])[]> = {
   "import.completed": [qk.sources, qk.projects, qk.status],
 };
 
-export function CoreProvider({ boot, children }: { boot: ReadyBoot; children: ReactNode }) {
+export function CoreProvider({ boot, children }: { boot: AppBoot; children: ReactNode }) {
   const client: QueryClient = useQueryClient();
   const { core } = boot;
   useEffect(
@@ -37,7 +48,7 @@ export function CoreProvider({ boot, children }: { boot: ReadyBoot; children: Re
     [core, client],
   );
   const value = useMemo(
-    () => ({ core, simulator: boot.simulator, uiPlugins: boot.uiPlugins, mcp: boot.mcp }),
+    () => ({ core, simulator: boot.simulator, uiPlugins: boot.uiPlugins, mcp: boot.mcp, shell: boot.shell }),
     [boot],
   );
   return <CoreContext.Provider value={value}>{children}</CoreContext.Provider>;
@@ -53,12 +64,16 @@ export function useCore(): CoreClient {
   return useCoreContext().core;
 }
 
-export function useMcp(): ReadyBoot["mcp"] {
+export function useMcp(): McpBoot | null {
   return useCoreContext().mcp;
 }
 
-export function useSimulator(): Simulator {
+export function useSimulator(): Simulator | null {
   return useCoreContext().simulator;
+}
+
+export function useShell(): SbBridge | null {
+  return useCoreContext().shell;
 }
 
 export function useUiPlugins(): PluginModule[] {

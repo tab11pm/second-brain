@@ -19,7 +19,7 @@ import {
   SelectValue,
   Switch,
 } from "@second-brain/ui";
-import type { DemoFlags } from "../../demo/simulator";
+import type { DemoFlags, Simulator } from "../../demo/simulator";
 import { useCore, useSimulator } from "../core-context";
 import { ru } from "../i18n/ru";
 import { qk } from "../queries";
@@ -30,8 +30,12 @@ const SPEEDS = ["1", "5", "0"] as const;
 
 // Demo controls for the simulator. Every label says «демо»: these actions imitate the outside world.
 export function DemoPanel() {
-  const core = useCore();
   const simulator = useSimulator();
+  return simulator === null ? null : <Controls simulator={simulator} />;
+}
+
+function Controls({ simulator }: { simulator: Simulator }) {
+  const core = useCore();
   const client: QueryClient = useQueryClient();
   const status = useQuery({ queryKey: qk.status, queryFn: () => core.getStatus() });
   const [open, setOpen] = useState(true);

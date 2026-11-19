@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S2-1 простыми словами</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #d8d4ca;
+  --main: #3b6fd8; --main-soft: #e3ecfc;
+  --ui: #1f9d74; --ui-soft: #dff4ec;
+  --core: #d9822b; --core-soft: #fbeedd;
+  --bad: #c9372c; --bad-soft: #fbe3e1;
+  --off: #9aa0a8; --off-soft: #eceae5;
+  --gold: #b88a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+    --main: #7aa5ff; --main-soft: #1d2b47;
+    --ui: #4fd1a5; --ui-soft: #173a30;
+    --core: #f0a65a; --core-soft: #3d2b17;
+    --bad: #ff7b70; --bad-soft: #43201d;
+    --off: #6f7680; --off-soft: #262a31;
+    --gold: #e6c04a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.35rem; margin: 48px 0 12px; }
+h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+p, li { color: var(--ink); }
+.lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 24px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+.meta { background: var(--core-soft); border-left: 4px solid var(--core); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+.meta b { color: var(--core); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.tag { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+svg .small { font-size: 11px; fill: var(--muted); }
+svg .title { font-weight: 700; font-size: 14px; }
+.b-main { fill: var(--main-soft); stroke: var(--main); }
+.b-ui { fill: var(--ui-soft); stroke: var(--ui); }
+.b-core { fill: var(--core-soft); stroke: var(--core); }
+.b-bad { fill: var(--bad-soft); stroke: var(--bad); }
+.b-off { fill: var(--off-soft); stroke: var(--off); stroke-dasharray: 5 4; }
+.b-card { fill: var(--card); stroke: var(--line); }
+.l-main { stroke: var(--main); } .l-ui { stroke: var(--ui); } .l-core { stroke: var(--core); }
+.l-bad { stroke: var(--bad); } .l-ink { stroke: var(--muted); }
+.f-main { fill: var(--main); } .f-ui { fill: var(--ui); } .f-core { fill: var(--core); }
+.f-bad { fill: var(--bad); } .f-gold { fill: var(--gold); } .f-ink { fill: var(--muted); }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .95rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+code { font: .9em ui-monospace, "JetBrains Mono", monospace; background: var(--off-soft); padding: 1px 5px; border-radius: 5px; }
+.check li { margin: 10px 0; }
+.check b { color: var(--main); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+dt { font-weight: 700; } dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) { dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>S2-1: оболочка Electron простыми словами</h1>
+<p class="lead">Пояснение к спецификации <code>2026-11-18-s2-1-electron-shell-design.md</code>. Здесь нет новых решений, только то же самое на картинках и через сравнения. В конце — список того, что я решил сам и что стоит проверить.</p>
+
+<div class="meta"><b>Главная метафора — ресторан.</b> Окно приложения — это <b>зал</b>, где сидит гость (ты). Ядро (core-host) — это <b>кухня</b>, где готовят: поиск, задания, карточки. Главный процесс Electron (main) — <b>администратор</b>: открывает и закрывает ресторан, выдаёт залу и кухне пару раций и хранит сейф. Сам еду он не носит.</div>
+
+<h2>1. Что строим в S2-1</h2>
+<p>Сейчас приложение — это демо в браузере, где всё живёт в одной вкладке. В S2-1 мы ставим настоящее «здание»: окно, отдельную кухню и администратора. Продукты (настоящие данные) завезут следующие этапы.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Схема трёх процессов: главный процесс, окно и ядро, и что придёт позже">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  </defs>
+  <!-- main -->
+  <rect x="300" y="20" width="260" height="110" rx="14" class="b-main" stroke-width="2"/>
+  <text x="430" y="46" text-anchor="middle" class="title">Администратор (main)</text>
+  <text x="430" y="68" text-anchor="middle" class="small">одна копия, окно, трей, выход</text>
+  <text x="430" y="86" text-anchor="middle" class="small">выдаёт пару раций (порты)</text>
+  <text x="430" y="104" text-anchor="middle" class="small">хранит сейф с ключом</text>
+  <!-- window -->
+  <rect x="30" y="200" width="250" height="120" rx="14" class="b-ui" stroke-width="2"/>
+  <text x="155" y="228" text-anchor="middle" class="title">Зал (окно, React)</text>
+  <text x="155" y="250" text-anchor="middle" class="small">тот же интерфейс, что в демо</text>
+  <text x="155" y="268" text-anchor="middle" class="small">нет доступа к файлам и ключам</text>
+  <text x="155" y="286" text-anchor="middle" class="small">умеет только «позвать кухню»</text>
+  <!-- core -->
+  <rect x="580" y="200" width="250" height="120" rx="14" class="b-core" stroke-width="2"/>
+  <text x="705" y="228" text-anchor="middle" class="title">Кухня (core-host)</text>
+  <text x="705" y="250" text-anchor="middle" class="small">отдельный процесс, без React</text>
+  <text x="705" y="268" text-anchor="middle" class="small">данные пока в памяти</text>
+  <text x="705" y="286" text-anchor="middle" class="small">проверяет каждый заказ</text>
+  <!-- port channel -->
+  <line x1="282" y1="255" x2="578" y2="255" class="l-ui" stroke-width="4"/>
+  <circle cx="300" cy="255" r="9" class="f-ui"/><circle cx="560" cy="255" r="9" class="f-core"/>
+  <text x="430" y="243" text-anchor="middle" class="title">рация: прямой канал</text>
+  <text x="430" y="275" text-anchor="middle" class="small">заказы и ответы идут мимо администратора</text>
+  <!-- handout lines -->
+  <line x1="360" y1="132" x2="200" y2="196" class="l-ink" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+  <line x1="500" y1="132" x2="660" y2="196" class="l-ink" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+  <text x="215" y="160" class="small">выдал рацию</text>
+  <text x="590" y="160" class="small">выдал рацию + ключ</text>
+  <!-- later -->
+  <text x="30" y="358" class="small">Придёт позже:</text>
+  <rect x="120" y="342" width="130" height="30" rx="8" class="b-off"/><text x="185" y="362" text-anchor="middle" class="small">SQLite · S2-2</text>
+  <rect x="262" y="342" width="150" height="30" rx="8" class="b-off"/><text x="337" y="362" text-anchor="middle" class="small">коннекторы · S2-3</text>
+  <rect x="424" y="342" width="130" height="30" rx="8" class="b-off"/><text x="489" y="362" text-anchor="middle" class="small">MCP · S2-5</text>
+  <rect x="566" y="342" width="150" height="30" rx="8" class="b-off"/><text x="641" y="362" text-anchor="middle" class="small">плагины, дашборд · S2-6</text>
+  <rect x="728" y="342" width="110" height="30" rx="8" class="b-off"/><text x="783" y="362" text-anchor="middle" class="small">установщики · S2-7</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Почему кухня отдельно</h3><p>Если повар на кухне задумается над тяжёлым заказом, зал не должен замирать. Отдельный процесс — это отдельная комната: интерфейс остаётся отзывчивым (требование NFR-02).</p></div>
+  <div class="card"><h3>Почему кухня «пустая»</h3><p>Ты выбрал вариант «пустое рабочее ядро». Кухня настоящая, но продуктов ещё нет: источников нет до S2-3, а всё сделанное забывается при выходе до S2-2. Демо с выдуманными данными остаётся в браузере.</p></div>
+</div>
+
+<h2>2. Рация: как зал говорит с кухней</h2>
+<p>Администратор один раз выдаёт пару раций — одну в зал, другую на кухню — и дальше в разговоре не участвует. Большие заказы (экспорт, резервная копия) не таскаются через него дважды.</p>
+<p>У зала только две кнопки: <b>«сделать заказ»</b> и <b>«слушать новости кухни»</b>. Кухня принимает заказ только по меню (список методов <code>CoreClient</code>) и сверяет каждую деталь заказа с карточкой (zod-схема). Странный заказ отклоняется, а его содержимое не пишется в журнал.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="Последовательность: нормальный заказ и отклонённый заказ">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  </defs>
+  <rect x="40" y="10" width="180" height="40" rx="10" class="b-ui" stroke-width="2"/><text x="130" y="35" text-anchor="middle" class="title">Зал</text>
+  <rect x="620" y="10" width="200" height="40" rx="10" class="b-core" stroke-width="2"/><text x="720" y="35" text-anchor="middle" class="title">Кухня</text>
+  <line x1="130" y1="50" x2="130" y2="320" class="l-ink" stroke-dasharray="3 5"/>
+  <line x1="720" y1="50" x2="720" y2="320" class="l-ink" stroke-dasharray="3 5"/>
+  <!-- ok -->
+  <line x1="132" y1="85" x2="716" y2="85" class="l-ui" stroke-width="2" marker-end="url(#a2)"/>
+  <text x="425" y="77" text-anchor="middle">заказ №7: search({ text: "sqlite" })</text>
+  <rect x="660" y="98" width="120" height="34" rx="8" class="b-card"/><text x="720" y="120" text-anchor="middle" class="small">✓ по меню, по карточке</text>
+  <line x1="716" y1="160" x2="134" y2="160" class="l-core" stroke-width="2" marker-end="url(#a2)"/>
+  <text x="425" y="152" text-anchor="middle">ответ №7: ok, найдено 12</text>
+  <!-- bad -->
+  <line x1="132" y1="205" x2="716" y2="205" class="l-bad" stroke-width="2" marker-end="url(#a2)"/>
+  <text x="425" y="197" text-anchor="middle">заказ №8: deleteEverything()</text>
+  <rect x="650" y="218" width="140" height="34" rx="8" class="b-bad"/><text x="720" y="240" text-anchor="middle" class="small">✗ нет в меню</text>
+  <line x1="716" y1="280" x2="134" y2="280" class="l-bad" stroke-width="2" marker-end="url(#a2)"/>
+  <text x="425" y="272" text-anchor="middle">ответ №8: ошибка ipc.invalid_request</text>
+  <text x="425" y="304" text-anchor="middle" class="small">в журнал пишется «метод + код ошибки», без содержимого</text>
+</svg>
+</div>
+
+<p>Если кухня упала посреди заказа, все ждущие заказы сразу получают ответ «кухня недоступна» (<code>host.unavailable</code>), а не висят вечно.</p>
+
+<h2>3. Ключ от модели: сейф</h2>
+<p>Ключ API — как ключ от склада. Администратор хранит его в <b>системном сейфе</b> (safeStorage — он опирается на хранилище паролей Linux). На кухню ключ передаётся из рук в руки при её открытии, а не записывается мелом на стене: не через переменные окружения и не через строку запуска.</p>
+<p>Одна ловушка: на Linux без хранилища паролей Electron «шифрует» паролем, который одинаков у всех и зашит в Chromium. Это <b>сейф, у которого код написан на дверце</b>. Такой сейф мы считаем отсутствующим.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 260" role="img" aria-label="Решение о том, где хранить ключ">
+  <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker></defs>
+  <rect x="20" y="95" width="190" height="70" rx="12" class="b-main" stroke-width="2"/>
+  <text x="115" y="125" text-anchor="middle" class="title">Есть настоящий сейф?</text>
+  <text x="115" y="146" text-anchor="middle" class="small">шифрование есть и не basic_text</text>
+  <line x1="212" y1="115" x2="330" y2="60" class="l-ink" stroke-width="1.8" marker-end="url(#a3)"/><text x="250" y="72" class="small">да</text>
+  <line x1="212" y1="145" x2="330" y2="200" class="l-ink" stroke-width="1.8" marker-end="url(#a3)"/><text x="250" y="196" class="small">нет</text>
+  <!-- safe -->
+  <rect x="335" y="20" width="250" height="80" rx="12" class="b-ui" stroke-width="2"/>
+  <text x="460" y="47" text-anchor="middle" class="title">«system»</text>
+  <text x="460" y="68" text-anchor="middle" class="small">файл provider-key.bin, права 0600</text>
+  <text x="460" y="86" text-anchor="middle" class="small">зашифрован, переживает перезапуск</text>
+  <!-- memory -->
+  <rect x="335" y="160" width="250" height="80" rx="12" class="b-core" stroke-width="2"/>
+  <text x="460" y="187" text-anchor="middle" class="title">«memory»</text>
+  <text x="460" y="208" text-anchor="middle" class="small">ключ только в памяти кухни</text>
+  <text x="460" y="226" text-anchor="middle" class="small">пропадёт при выходе, файла нет</text>
+  <!-- safe icon -->
+  <g transform="translate(640,20)">
+    <rect x="0" y="0" width="80" height="80" rx="10" class="b-card" stroke-width="2"/>
+    <circle cx="40" cy="40" r="18" fill="none" class="l-main" stroke-width="3"/>
+    <line x1="40" y1="40" x2="52" y2="30" class="l-main" stroke-width="3"/>
+    <text x="40" y="100" text-anchor="middle" class="small">сейф</text>
+  </g>
+  <!-- note icon -->
+  <g transform="translate(640,160)">
+    <rect x="0" y="0" width="80" height="70" rx="8" class="b-card" stroke-width="2"/>
+    <line x1="14" y1="20" x2="66" y2="20" class="l-core" stroke-width="3"/>
+    <line x1="14" y1="35" x2="58" y2="35" class="l-core" stroke-width="3"/>
+    <line x1="14" y1="50" x2="50" y2="50" class="l-core" stroke-width="3"/>
+    <text x="40" y="90" text-anchor="middle" class="small">в голове</text>
+  </g>
+  <text x="750" y="70" class="small">экран «Модель»:</text><text x="750" y="86" class="small">всё хорошо</text>
+  <text x="750" y="200" class="small">экран «Модель»</text><text x="750" y="216" class="small">предупреждает</text><text x="750" y="232" class="small">до сохранения</text>
+</svg>
+</div>
+
+<p>Чтобы интерфейс знал, что сказать, в настройки провайдера добавляется поле <code>keyStorage</code>: <code>"system"</code> или <code>"memory"</code>. Браузерное демо честно отвечает <code>"memory"</code> — оно и правда держит ключ только в памяти.</p>
+
+<h2>4. Открыть, закрыть, выйти, упасть</h2>
+<p>Закрыть окно — это не закрыть ресторан. Кухня может работать ночью (например, для MCP позже). Но Linux не всегда показывает значок в трее, поэтому при <b>первом</b> закрытии приложение спрашивает, как быть, и запоминает ответ.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 380" role="img" aria-label="Жизненный цикл окна и ядра">
+  <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker></defs>
+  <rect x="20" y="30" width="150" height="56" rx="12" class="b-ui" stroke-width="2"/><text x="95" y="55" text-anchor="middle" class="title">Окно открыто</text><text x="95" y="74" text-anchor="middle" class="small">кухня работает</text>
+  <line x1="172" y1="58" x2="258" y2="58" class="l-ink" stroke-width="1.8" marker-end="url(#a4)"/><text x="215" y="48" text-anchor="middle" class="small">крестик</text>
+  <rect x="262" y="22" width="190" height="72" rx="12" class="b-main" stroke-width="2"/><text x="357" y="48" text-anchor="middle" class="title">Ответ уже есть?</text><text x="357" y="67" text-anchor="middle" class="small">shell.json → closeAction</text><text x="357" y="83" text-anchor="middle" class="small">нет → диалог, один раз</text>
+  <line x1="454" y1="45" x2="560" y2="30" class="l-ink" stroke-width="1.8" marker-end="url(#a4)"/><text x="505" y="28" text-anchor="middle" class="small">«в фоне»</text>
+  <line x1="454" y1="75" x2="560" y2="110" class="l-ink" stroke-width="1.8" marker-end="url(#a4)"/><text x="500" y="110" text-anchor="middle" class="small">«выходить»</text>
+  <rect x="564" y="8" width="270" height="50" rx="12" class="b-ui" stroke-width="2"/><text x="699" y="30" text-anchor="middle" class="title">Работает в фоне</text><text x="699" y="48" text-anchor="middle" class="small">трей; повторный запуск вернёт окно</text>
+  <rect x="564" y="88" width="270" height="56" rx="12" class="b-main" stroke-width="2"/><text x="699" y="110" text-anchor="middle" class="title">Выход</text><text x="699" y="130" text-anchor="middle" class="small">«стоп» кухне → ждём до 5 с → kill</text>
+  <!-- crash -->
+  <rect x="20" y="200" width="200" height="60" rx="12" class="b-bad" stroke-width="2"/><text x="120" y="226" text-anchor="middle" class="title">Кухня упала</text><text x="120" y="246" text-anchor="middle" class="small">процесс вышел сам</text>
+  <line x1="222" y1="230" x2="318" y2="230" class="l-ink" stroke-width="1.8" marker-end="url(#a4)"/>
+  <rect x="322" y="196" width="250" height="68" rx="12" class="b-card" stroke-width="2"/><text x="447" y="222" text-anchor="middle" class="title">«Ядро остановилось (код N)»</text>
+  <rect x="392" y="234" width="110" height="22" rx="6" class="b-main"/><text x="447" y="250" text-anchor="middle" class="small">Перезапустить</text>
+  <line x1="574" y1="230" x2="660" y2="230" class="l-ink" stroke-width="1.8" marker-end="url(#a4)"/><text x="617" y="220" text-anchor="middle" class="small">клик</text>
+  <rect x="664" y="200" width="170" height="60" rx="12" class="b-core" stroke-width="2"/><text x="749" y="226" text-anchor="middle" class="title">Новая кухня</text><text x="749" y="246" text-anchor="middle" class="small">новые рации</text>
+  <text x="20" y="310" class="small">Сам по себе ничего не перезапускается: ты видишь, что случилось, и решаешь.</text>
+  <text x="20" y="330" class="small">Честное ограничение S2-1: при падении кухни данные в памяти теряются. В S2-2 их будет хранить SQLite.</text>
+  <text x="20" y="350" class="small">Второй запуск приложения не создаёт вторую кухню — он только разворачивает существующее окно.</text>
+</svg>
+</div>
+
+<h2>5. CSP: охранник у двери</h2>
+<p>CSP — это охранник со списком гостей. В списке только «свои»: файлы самого приложения. Чужие скрипты, вставки кода прямо в страницу, запросы в интернет из окна — не проходят. Даже если в интерфейс как-то попадёт вредный текст, исполнить его будет нельзя.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 250" role="img" aria-label="CSP пропускает файлы приложения и блокирует остальное">
+  <!-- guard -->
+  <g transform="translate(390,40)">
+    <circle cx="40" cy="30" r="22" class="b-main" stroke-width="2"/>
+    <rect x="12" y="56" width="56" height="80" rx="14" class="b-main" stroke-width="2"/>
+    <rect x="58" y="70" width="40" height="52" rx="4" class="b-card" stroke-width="2"/>
+    <line x1="64" y1="84" x2="92" y2="84" class="l-main" stroke-width="2"/><line x1="64" y1="96" x2="88" y2="96" class="l-main" stroke-width="2"/><line x1="64" y1="108" x2="84" y2="108" class="l-main" stroke-width="2"/>
+    <text x="40" y="160" text-anchor="middle" class="title">CSP</text>
+  </g>
+  <!-- allowed -->
+  <text x="40" y="40" class="title">Проходят</text>
+  <rect x="40" y="55" width="300" height="34" rx="8" class="b-ui"/><text x="56" y="77">✓ скрипты и стили из app://host</text>
+  <rect x="40" y="97" width="300" height="34" rx="8" class="b-ui"/><text x="56" y="119">✓ картинки и шрифты приложения</text>
+  <!-- blocked -->
+  <text x="540" y="40" class="title">Не проходят</text>
+  <rect x="540" y="55" width="290" height="34" rx="8" class="b-bad"/><text x="556" y="77">✗ inline-&lt;script&gt; и eval</text>
+  <rect x="540" y="97" width="290" height="34" rx="8" class="b-bad"/><text x="556" y="119">✗ запросы в интернет из окна</text>
+  <rect x="540" y="139" width="290" height="34" rx="8" class="b-bad"/><text x="556" y="161">✗ чужие сайты внутри окна</text>
+  <text x="40" y="225" class="small">Тест проходит все экраны и ждёт ноль нарушений. Плюс «контрольный нарушитель»: тест сам вставляет inline-скрипт — он обязан быть заблокирован.</text>
+  <text x="40" y="243" class="small">Без контрольного нарушителя «ноль нарушений» мог бы значить просто «охранник спит».</text>
+</svg>
+</div>
+
+<h3>Три «своих», которых охранник сейчас не пускает</h3>
+<table>
+<tr><th>Кто</th><th>Что делает не так</th><th>Как чиним</th></tr>
+<tr><td>zod (проверка данных)</td><td>при старте пробует <code>new Function</code>, чтобы ускориться</td><td>режим <code>jitless</code>: без этого трюка</td></tr>
+<tr><td>DetailsCard (наш компонент)</td><td>вставляет кусок CSS прямо в страницу</td><td>переносим CSS в обычный файл стилей</td></tr>
+<tr><td>sonner (всплывашки)</td><td>тоже вставляет CSS прямо в страницу</td><td>подключаем его CSS файлом; если нельзя — два «пропуска» (хэша) в CSP</td></tr>
+</table>
+
+<h2>6. Предохранители в самом приложении</h2>
+<p>Fuses — переключатели, которые <b>заваривают</b> прямо в файле приложения при сборке. Поменять их потом нельзя без пересборки. Мы завариваем двери, через которые приложение можно было бы превратить в обычный Node или подключиться к нему отладчиком.</p>
+<div class="grid">
+  <div class="card"><span class="tag">заварено</span><p>RunAsNode, <code>NODE_OPTIONS</code>, <code>--inspect</code></p></div>
+  <div class="card"><span class="tag">включено</span><p>проверка целостности <code>app.asar</code>; загрузка кода только из <code>app.asar</code></p></div>
+  <div class="card"><span class="tag">цена</span><p>автотесты не могут «управлять» упакованной сборкой — её проверяет твой скрипт</p></div>
+</div>
+
+<h2>7. Кто что проверяет</h2>
+<div class="card">
+<svg viewBox="0 0 860 280" role="img" aria-label="Проверки в песочнице и вне её">
+  <rect x="20" y="20" width="400" height="240" rx="14" class="b-ui" stroke-width="2"/>
+  <text x="40" y="48" class="title">В песочнице (Haiku, автоматически)</text>
+  <text x="40" y="78">• рация: заказы, ошибки, падение кухни</text>
+  <text x="40" y="102">• каждый метод через рацию = прямой вызов</text>
+  <text x="40" y="126">• сейф на подделке: файл, права, «memory»</text>
+  <text x="40" y="150">• app://: попытки выйти за папку</text>
+  <text x="40" y="174">• в бандле Electron нет демо-кода</text>
+  <text x="40" y="198">• e2e в Electron: окно, выход, падение, CSP</text>
+  <text x="40" y="222">• старые проверки демо остаются зелёными</text>
+  <text x="40" y="246" class="small">ограничение: нет keyring, нет настоящего sandbox Chromium</text>
+  <rect x="440" y="20" width="400" height="240" rx="14" class="b-main" stroke-width="2"/>
+  <text x="460" y="48" class="title">Вне песочницы (ты, один скрипт)</text>
+  <text x="460" y="78">1. sandbox Chromium без --no-sandbox</text>
+  <text x="460" y="102">2. второй запуск → то же окно</text>
+  <text x="460" y="126">3. ключ в keyring переживает перезапуск</text>
+  <text x="460" y="150">4. после «Выйти» кухни нет</text>
+  <text x="460" y="174">5. kill -9 кухни → ошибка → перезапуск</text>
+  <text x="460" y="198">6. предохранители на месте</text>
+  <text x="460" y="222">7. значок в трее виден (спросит тебя)</text>
+  <text x="460" y="246" class="small">скрипт я прочитаю целиком до того, как дам тебе</text>
+</svg>
+</div>
+<p>В песочнице есть одна поблажка: блокировка «одна копия» там роняет Electron, поэтому тесты выключают её переменной окружения. Установленная сборка эту переменную игнорирует.</p>
+
+<h2>8. Что я решил сам — проверь</h2>
+<ol class="check">
+  <li><b>Где лежит описание рации.</b> Типы сообщений — в <code>apps/core-host/src/protocol.ts</code>; окно берёт оттуда только типы, не код.</li>
+  <li><b>Подписка на новости не идёт как заказ.</b> Кухня сама рассылает новости во все открытые окна.</li>
+  <li><b>Меню и карточки связаны компилятором.</b> Если в <code>CoreClient</code> появится новый метод без схемы проверки, проект не соберётся.</li>
+  <li><b>Администратор слушает только своё окно.</b> Функции «фоновая работа» и «перезапустить кухню» принимаются только от страницы <code>app://host</code>.</li>
+  <li><b>Ключ пишется безопасно.</b> Сначала во временный файл, потом переименование: при сбое посреди записи старый ключ не портится.</li>
+  <li><b>Слова трея и диалога — в main.</b> Main не видит словарь интерфейса <code>ru.ts</code>, поэтому у него свой маленький словарь.</li>
+  <li><b>Экран MCP в Electron</b> пока пишет «bridge появится позже».</li>
+  <li><b>Дашборда в Electron до S2-6 нет</b>, а браузерное демо остаётся как есть.</li>
+</ol>
+
+<h2>Словарик</h2>
+<dl>
+  <dt>main</dt><dd>главный процесс Electron; администратор</dd>
+  <dt>renderer / окно</dt><dd>страница с интерфейсом; зал</dd>
+  <dt>core-host</dt><dd>отдельный процесс с ядром; кухня</dd>
+  <dt>utilityProcess</dt><dd>способ Electron запустить такую отдельную «комнату»</dd>
+  <dt>MessagePort</dt><dd>один конец рации; пара портов — две связанные рации</dd>
+  <dt>preload</dt><dd>маленький переходник, который даёт залу ровно две кнопки</dd>
+  <dt>zod-схема</dt><dd>карточка заказа: какие поля и какого типа допустимы</dd>
+  <dt>safeStorage</dt><dd>системный сейф для секретов</dd>
+  <dt>CSP</dt><dd>охранник со списком того, что странице разрешено загружать и запускать</dd>
+  <dt>fuses</dt><dd>заваренные переключатели внутри файла приложения</dd>
+  <dt>AppImage</dt><dd>приложение для Linux одним файлом</dd>
+</dl>
+
+</main>
+</body>
+</html>

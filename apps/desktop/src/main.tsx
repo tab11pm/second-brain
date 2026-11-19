@@ -22,7 +22,7 @@ void bootDemo().then(
     if (boot.status === "ready") {
       root.render(
         <StrictMode>
-          <App boot={boot} />
+          <App boot={{ core: boot.core, simulator: boot.simulator, uiPlugins: boot.uiPlugins, mcp: boot.mcp, shell: null }} />
           {/* Dev-only UI annotation toolbar; hidden from Playwright so e2e sees the real app. */}
           {import.meta.env.DEV && !navigator.webdriver && (
             <Agentation endpoint="http://localhost:4747" />

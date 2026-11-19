@@ -66,6 +66,12 @@ describe("data screen", () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
+  it("without a simulator there is no demo reset", () => {
+    renderWithApp(<Data />, { simulator: null });
+    expect(screen.queryByText("Демо-данные")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Сбросить демо" })).toBeNull();
+  });
+
   it("reset requires confirmation and returns to welcome", async () => {
     // The real reset clears every sb-* key, including the onboarding flag.
     const resetDemo = vi.fn(async () => {
