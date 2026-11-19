@@ -30,22 +30,29 @@ export function createSecretStore(o: {
 }): { storage: "system" | "memory"; read(): string | null; write(v: string | null): void } {
   // Allowlist, not denylist: basic_text is a Chromium password, and "unknown" or future values are not trusted.
   const linuxKeyring = ["gnome_libsecret", "kwallet", "kwallet5", "kwallet6"];
-  const system =
-    o.safe.isEncryptionAvailable() &&
-    (o.platform !== "linux" ||
-      linuxKeyring.includes(o.safe.getSelectedStorageBackend?.() ?? ""));
+  const available = o.safe.isEncryptionAvailable();
+  const backend = o.safe.getSelectedStorageBackend?.();
+  const system = available && (o.platform !== "linux" || linuxKeyring.includes(backend ?? ""));
+  const storage = system ? "system" : "memory";
+  o.log(`key storage: ${storage} (available=${available}, backend=${backend ?? "n/a"})`);
   const file = join(o.dir, FILE);
 
   return {
-    storage: system ? "system" : "memory",
+    storage,
     read() {
       if (!system) return null;
       try {
-        return o.safe.decryptString(readFileSync(file));
+        const key = o.safe.decryptString(readFileSync(file));
+        o.log("provider key: loaded");
+        return key;
       } catch (e) {
         // A missing file is normal; anything else (changed keyring, damaged file) means no key.
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-        o.log(`provider key: read failed (${(e as { code?: string }).code ?? "unknown"})`);
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+          o.log("provider key: none");
+          return null;
+        }
+        const err = e as { code?: string; message?: string };
+        o.log(`provider key: read failed (${err.code ?? "unknown"}: ${err.message ?? ""})`);
         return null;
       }
     },

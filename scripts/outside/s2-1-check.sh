@@ -355,5 +355,8 @@ if ((passed < 7)); then
   grep -aiE 'fatal|error|sandbox|warn' "$LOG" 2>/dev/null | head -n 15 || true
 fi
 echo
+echo "Строки хранилища ключа:"
+grep -aE 'key storage:|provider key:' "$LOG" 2>/dev/null || true
+echo
 echo "ИТОГ: $passed/7"
 ((passed == 7))

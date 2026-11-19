@@ -74,19 +74,44 @@ describe("secret store (system)", () => {
     const log = vi.fn();
     const broken = fakeSafe({
       decryptString: () => {
-        throw Object.assign(new Error("bad ciphertext sk-test-42"), { code: "E_DECRYPT" });
+        throw Object.assign(new Error("bad ciphertext"), { code: "E_DECRYPT" });
       },
     });
     const store = createSecretStore({ dir, safe: broken, platform: "linux", log });
 
     expect(store.read()).toBeNull();
     const lines = log.mock.calls.map((c) => String(c[0])).join("\n");
-    expect(lines).toContain("E_DECRYPT");
+    expect(lines).toContain("provider key: read failed (E_DECRYPT: bad ciphertext)");
+    expect(lines).not.toContain("sk-test-42");
+  });
+  test("logs the storage decision once, with its inputs", () => {
+    const log = vi.fn();
+    createSecretStore({ dir, safe: fakeSafe(), platform: "linux", log });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("key storage: system (available=true, backend=gnome_libsecret)");
+  });
+  test("logs loaded on success and none on a missing file, never the secret", () => {
+    const none = vi.fn();
+    const empty = createSecretStore({ dir, safe: fakeSafe(), platform: "linux", log: none });
+    expect(empty.read()).toBeNull();
+    expect(none).toHaveBeenCalledWith("provider key: none");
+    empty.write("sk-test-42");
+    const loaded = vi.fn();
+    const store = createSecretStore({ dir, safe: fakeSafe(), platform: "linux", log: loaded });
+    expect(store.read()).toBe("sk-test-42");
+    expect(loaded).toHaveBeenCalledWith("provider key: loaded");
+    const lines = loaded.mock.calls.map((c) => String(c[0])).join("\n");
     expect(lines).not.toContain("sk-test-42");
   });
 });
 
 describe("secret store (memory)", () => {
+  test("logs the memory decision with its backend", () => {
+    const log = vi.fn();
+    const safe = fakeSafe({ getSelectedStorageBackend: () => "basic_text" });
+    createSecretStore({ dir, safe, platform: "linux", log });
+    expect(log).toHaveBeenCalledWith("key storage: memory (available=true, backend=basic_text)");
+  });
   test("basic_text on linux stays in memory and creates no file", () => {
     const safe = fakeSafe({ getSelectedStorageBackend: () => "basic_text" });
     const store = createSecretStore({ dir, safe, platform: "linux", log: vi.fn() });
