@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S2-2a простыми словами</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #d8d4ca;
+  --main: #3b6fd8; --main-soft: #e3ecfc;
+  --ui: #1f9d74; --ui-soft: #dff4ec;
+  --core: #d9822b; --core-soft: #fbeedd;
+  --bad: #c9372c; --bad-soft: #fbe3e1;
+  --off: #9aa0a8; --off-soft: #eceae5;
+  --gold: #b88a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+    --main: #7aa5ff; --main-soft: #1d2b47;
+    --ui: #4fd1a5; --ui-soft: #173a30;
+    --core: #f0a65a; --core-soft: #3d2b17;
+    --bad: #ff7b70; --bad-soft: #43201d;
+    --off: #6f7680; --off-soft: #262a31;
+    --gold: #e6c04a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171b; --card: #1e2127; --ink: #e8e6e1; --muted: #a2a8b3; --line: #353a43;
+  --main: #7aa5ff; --main-soft: #1d2b47;
+  --ui: #4fd1a5; --ui-soft: #173a30;
+  --core: #f0a65a; --core-soft: #3d2b17;
+  --bad: #ff7b70; --bad-soft: #43201d;
+  --off: #6f7680; --off-soft: #262a31;
+  --gold: #e6c04a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.35rem; margin: 48px 0 12px; }
+h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+p, li { color: var(--ink); }
+.lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 24px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+.meta { background: var(--core-soft); border-left: 4px solid var(--core); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
+.meta b { color: var(--core); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.tag { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.scroll { overflow-x: auto; }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+svg .small { font-size: 11px; fill: var(--muted); }
+svg .title { font-weight: 700; font-size: 14px; }
+.b-main { fill: var(--main-soft); stroke: var(--main); }
+.b-ui { fill: var(--ui-soft); stroke: var(--ui); }
+.b-core { fill: var(--core-soft); stroke: var(--core); }
+.b-bad { fill: var(--bad-soft); stroke: var(--bad); }
+.b-off { fill: var(--off-soft); stroke: var(--off); stroke-dasharray: 5 4; }
+.b-card { fill: var(--card); stroke: var(--line); }
+.b-db { fill: var(--card); stroke: var(--ink); }
+.l-main { stroke: var(--main); } .l-ui { stroke: var(--ui); } .l-core { stroke: var(--core); }
+.l-bad { stroke: var(--bad); } .l-ink { stroke: var(--muted); }
+.f-main { fill: var(--main); } .f-ui { fill: var(--ui); } .f-core { fill: var(--core); }
+.f-bad { fill: var(--bad); } .f-gold { fill: var(--gold); } .f-ink { fill: var(--muted); }
+svg .bad-text { fill: var(--bad); }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .95rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+code { font: .9em ui-monospace, "JetBrains Mono", monospace; background: var(--off-soft); padding: 1px 5px; border-radius: 5px; }
+.check li { margin: 10px 0; }
+.check b { color: var(--main); }
+.steps li { margin: 8px 0; }
+.msg { border-left: 4px solid var(--bad); }
+.msg code { background: var(--bad-soft); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+dt { font-weight: 700; } dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) {
+  dl { grid-template-columns: 1fr; } dd { margin-bottom: 8px; }
+  .scroll svg { min-width: 680px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>S2-2a: хранилище простыми словами</h1>
+<p class="lead">Пояснение к спецификации <code>2026-11-27-s2-2a-sqlite-storage-design.md</code>. Новых решений здесь нет, только то же самое на картинках и через сравнения. В конце — список того, что я решил сам, и что стоит проверить.</p>
+
+<div class="meta"><b>Главная метафора — архивный шкаф.</b> Файл базы — это <b>шкаф с полками</b>, где лежат все твои данные. Кухня (core-host) — <b>единственный архивариус</b>, у которого есть ключ. Зал (окно) не лезет в шкаф сам: он просит «принеси карточку», а кухня приносит. Главный процесс (администратор) даже не знает, где стоит шкаф.</div>
+
+<h2>1. Зачем</h2>
+<p>Сейчас ядро держит всё в памяти: адрес и модель провайдера, лимиты, очередь, проекты. Закрыл приложение — всё пропало. Настройки приходится вводить заново, и на ручных проверках S2-1 это раздражало больше всего.</p>
+<p>После S2-2a ядро записывает данные в файл базы и при следующем запуске читает их оттуда. Успех простой: ввёл настройки, закрыл, открыл — настройки на месте. То же для проектов, очереди и всего остального.</p>
+
+<div class="grid">
+  <div class="card"><span class="tag">сейчас, S2-1</span><h3>Всё в памяти</h3><p>Закрыл — забыл. Настройки провайдера каждый раз вводятся заново.</p></div>
+  <div class="card"><span class="tag">после S2-2a</span><h3>Всё в файле базы</h3><p>Закрыл, открыл — на месте. Файл лежит в папке твоего профиля.</p></div>
+</div>
+
+<h3>S2-2 разбит на два шага</h3>
+<p>Разбиение выбрал ты (27.11.2026). Поэтому сейчас делаем только первую половину.</p>
+<div class="grid">
+  <div class="card"><span class="tag">этот документ</span><h3>S2-2a — хранение</h3><p>Файл SQLite переживает перезапуск. Миграции схемы: база умеет обновляться вместе с приложением.</p></div>
+  <div class="card"><span class="tag">следующий</span><h3>S2-2b — поиск и копии</h3><p>Поиск FTS5 вместо поиска на JavaScript. Резервная копия снимком SQLite вместо JSON.</p></div>
+</div>
+<div class="card"><b>Не входит в 2a:</b> поиск, новый формат резервной копии, шифрование базы (в v1 его не обещаем). Пока поиск работает по-старому.</div>
+
+<h2>2. Где живут данные</h2>
+<p>Окно (зал) файла не открывает. Администратор (main) тоже не открывает. Базу открывает только кухня (core-host) — отдельный процесс. Сам файл лежит в папке профиля, в подпапке <code>data</code>, которую видишь и меняешь только ты.</p>
+
+<div class="card">
+<div class="scroll">
+<svg viewBox="0 0 860 400" role="img" aria-label="Схема: окно, рация, кухня, файл базы; администратор к базе не ходит">
+  <defs>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+    <marker id="arrU" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ui"/></marker>
+    <marker id="arrC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-core"/></marker>
+    <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-bad"/></marker>
+  </defs>
+  <!-- administrator -->
+  <rect x="290" y="14" width="280" height="80" rx="14" class="b-main" stroke-width="2"/>
+  <text x="430" y="38" text-anchor="middle" class="title">Администратор (main)</text>
+  <text x="430" y="58" text-anchor="middle" class="small">окна, выход, выдаёт рации</text>
+  <text x="430" y="76" text-anchor="middle" class="small">к базе не прикасается</text>
+  <!-- window -->
+  <rect x="24" y="200" width="210" height="96" rx="14" class="b-ui" stroke-width="2"/>
+  <text x="129" y="226" text-anchor="middle" class="title">Зал (окно)</text>
+  <text x="129" y="246" text-anchor="middle" class="small">только интерфейс</text>
+  <text x="129" y="264" text-anchor="middle" class="small">просит «сделать заказ»</text>
+  <!-- kitchen -->
+  <rect x="326" y="200" width="210" height="96" rx="14" class="b-core" stroke-width="2"/>
+  <text x="431" y="226" text-anchor="middle" class="title">Кухня (core-host)</text>
+  <text x="431" y="246" text-anchor="middle" class="small">отдельный процесс</text>
+  <text x="431" y="264" text-anchor="middle" class="small">единственный владелец базы</text>
+  <!-- database file -->
+  <rect x="628" y="200" width="210" height="96" rx="14" class="b-db" stroke-width="2"/>
+  <text x="733" y="226" text-anchor="middle" class="title">База SQLite</text>
+  <text x="733" y="246" text-anchor="middle" class="small">таблицы и версия схемы</text>
+  <text x="733" y="264" text-anchor="middle" class="small">second-brain.db</text>
+  <!-- channel window -> kitchen -->
+  <line x1="236" y1="248" x2="322" y2="248" class="l-ui" stroke-width="3" marker-end="url(#arrU)"/>
+  <text x="279" y="238" text-anchor="middle" class="title">рация</text>
+  <text x="279" y="268" text-anchor="middle" class="small">прямой канал</text>
+  <!-- kitchen -> file -->
+  <line x1="538" y1="248" x2="624" y2="248" class="l-core" stroke-width="3" marker-end="url(#arrC)"/>
+  <text x="581" y="238" text-anchor="middle" class="title">SQL</text>
+  <text x="581" y="268" text-anchor="middle" class="small">только кухня</text>
+  <!-- administrator hands out channels -->
+  <line x1="330" y1="94" x2="150" y2="198" class="l-ink" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arrA)"/>
+  <text x="200" y="140" text-anchor="middle" class="small">выдал рацию</text>
+  <line x1="430" y1="94" x2="430" y2="198" class="l-ink" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arrA)"/>
+  <text x="446" y="150" class="small">выдал рацию</text>
+  <!-- administrator does NOT reach file -->
+  <line x1="560" y1="94" x2="700" y2="198" class="l-bad" stroke-width="1.6" stroke-dasharray="4 4"/>
+  <text x="650" y="128" class="small bad-text">✗ к базе не ходит</text>
+  <!-- folder note -->
+  <rect x="24" y="322" width="814" height="62" rx="12" class="b-card" stroke-width="1.5"/>
+  <text x="40" y="346" class="title">Файл: &lt;профиль&gt;/data/second-brain.db</text>
+  <text x="40" y="368" class="small">Папка data — права 0700: её видишь и меняешь только ты. Другие пользователи системы её не читают.</text>
+</svg>
+</div>
+</div>
+
+<p>Почему так: по SPEC и отчёту 04 запросы к базе не должны идти через главный процесс. Тогда администратор остаётся простым и не зависит от базы. В браузерном демо всё остаётся как раньше: там данные в IndexedDB, и ядро SQLite не знает.</p>
+
+<h2>3. Как устроены таблицы</h2>
+<p>Выбран подход A. В шкафу на каждый вид данных — своя <b>полка</b> (таблица). На полке каждая запись лежит как <b>запечатанный конверт</b>: снаружи написан id, внутри — <b>JSON</b>, то есть текст с данными. Чтобы быстро найти нужный конверт, на полке стоят <b>ярлычки-индексы</b>: по ним ищут, не перебирая все конверты подряд.</p>
+<p>Полок 13: по одной на каждый вид данных, которые знает ядро. Ядро получает из базы копию, поэтому испортить сохранённое мимо записи нельзя.</p>
+
+<div class="card">
+<table>
+<tr><th>Подход</th><th>Как устроено</th><th>Итог</th></tr>
+<tr><td><b>A. Полка на вид данных</b></td><td>Строка — JSON с id; ярлычки-индексы для поиска по полям</td><td><b>Выбран тобой.</b> Ядро не меняется: его проверяет тот же контрактный тест, что и память.</td></tr>
+<tr><td>B. Колонка на каждое поле</td><td>Полная реляционная схема</td><td>Отклонён: пришлось бы переписать весь доступ ядра к данным и делать миграцию на каждое новое поле, а для сохранения настроек это не даёт пользы.</td></tr>
+<tr><td>C. Одна таблица на всё</td><td>Одна полка для всех видов данных</td><td>Отброшен: поиск медленнее, и выигрыша нет.</td></tr>
+</table>
+</div>
+<p>Поиск по тексту в S2-2b будет отдельной полкой, так что выбор A ему не мешает.</p>
+
+<h2>4. Открытие базы по шагам</h2>
+<p>Каждый раз, когда приложение стартует, кухня сначала открывает базу. Порядок такой. Если на каком-то шаге файл не нравится, приложение останавливается и ничего в файле не меняет.</p>
+
+<div class="card">
+<div class="scroll">
+<svg viewBox="0 0 860 380" role="img" aria-label="Шаги открытия базы и две ветки отказа, обе заканчиваются тем, что файл не тронут">
+  <defs>
+    <marker id="s1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+    <marker id="s1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-bad"/></marker>
+    <marker id="s1u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ui"/></marker>
+  </defs>
+  <!-- step 1 -->
+  <rect x="20" y="30" width="135" height="80" rx="10" class="b-ui" stroke-width="2"/>
+  <text x="87" y="56" text-anchor="middle" class="title">1. Файл цел?</text>
+  <text x="87" y="76" text-anchor="middle" class="small">проверка quick_check</text>
+  <text x="87" y="94" text-anchor="middle" class="small">не база → стоп</text>
+  <!-- step 2 -->
+  <rect x="195" y="30" width="135" height="80" rx="10" class="b-ui" stroke-width="2"/>
+  <text x="262" y="56" text-anchor="middle" class="title">2. Версия</text>
+  <text x="262" y="76" text-anchor="middle" class="small">user_version</text>
+  <text x="262" y="94" text-anchor="middle" class="small">новее нас → стоп</text>
+  <!-- step 3 -->
+  <rect x="370" y="30" width="135" height="80" rx="10" class="b-core" stroke-width="2"/>
+  <text x="437" y="56" text-anchor="middle" class="title">3. Копия</text>
+  <text x="437" y="76" text-anchor="middle" class="small">если база старее</text>
+  <text x="437" y="94" text-anchor="middle" class="small">и она не пустая</text>
+  <!-- step 4 -->
+  <rect x="545" y="30" width="135" height="80" rx="10" class="b-main" stroke-width="2"/>
+  <text x="612" y="56" text-anchor="middle" class="title">4. Миграции</text>
+  <text x="612" y="76" text-anchor="middle" class="small">по порядку</text>
+  <text x="612" y="94" text-anchor="middle" class="small">каждая в транзакции</text>
+  <!-- step 5 -->
+  <rect x="720" y="30" width="135" height="80" rx="10" class="b-ui" stroke-width="2"/>
+  <text x="787" y="56" text-anchor="middle" class="title">5. Журнал</text>
+  <text x="787" y="76" text-anchor="middle" class="small">database: opened v1</text>
+  <text x="787" y="94" text-anchor="middle" class="small">или migrated v1→v2</text>
+  <!-- green arrows -->
+  <line x1="155" y1="70" x2="193" y2="70" class="l-ui" stroke-width="2" marker-end="url(#s1u)"/>
+  <line x1="330" y1="70" x2="368" y2="70" class="l-ui" stroke-width="2" marker-end="url(#s1u)"/>
+  <line x1="505" y1="70" x2="543" y2="70" class="l-ui" stroke-width="2" marker-end="url(#s1u)"/>
+  <line x1="680" y1="70" x2="718" y2="70" class="l-ui" stroke-width="2" marker-end="url(#s1u)"/>
+  <!-- success result -->
+  <line x1="787" y1="110" x2="787" y2="178" class="l-ui" stroke-width="2" marker-end="url(#s1u)"/>
+  <text x="798" y="150" class="small">всё хорошо</text>
+  <rect x="620" y="180" width="220" height="60" rx="12" class="b-ui" stroke-width="2"/>
+  <text x="730" y="206" text-anchor="middle" class="title">База открыта</text>
+  <text x="730" y="226" text-anchor="middle" class="small">окно работает дальше</text>
+  <!-- refusal A: corrupt -->
+  <line x1="87" y1="110" x2="87" y2="178" class="l-bad" stroke-width="2" marker-end="url(#s1b)"/>
+  <text x="98" y="150" class="small">не база</text>
+  <rect x="20" y="180" width="240" height="60" rx="12" class="b-bad" stroke-width="2"/>
+  <text x="140" y="204" text-anchor="middle" class="title">db_corrupt</text>
+  <text x="140" y="226" text-anchor="middle" class="small">файл повреждён</text>
+  <!-- refusal B: newer -->
+  <line x1="262" y1="110" x2="340" y2="178" class="l-bad" stroke-width="2" marker-end="url(#s1b)"/>
+  <text x="300" y="140" class="small">версия новее</text>
+  <rect x="290" y="180" width="240" height="60" rx="12" class="b-bad" stroke-width="2"/>
+  <text x="410" y="204" text-anchor="middle" class="title">db_schema_newer</text>
+  <text x="410" y="226" text-anchor="middle" class="small">база новее приложения</text>
+  <!-- both refusals end here -->
+  <line x1="140" y1="240" x2="140" y2="278" class="l-bad" stroke-width="2" marker-end="url(#s1b)"/>
+  <line x1="410" y1="240" x2="410" y2="278" class="l-bad" stroke-width="2" marker-end="url(#s1b)"/>
+  <rect x="20" y="280" width="820" height="56" rx="12" class="b-off" stroke-width="2"/>
+  <text x="430" y="304" text-anchor="middle" class="title">Файл не тронут, пользователь видит понятное сообщение</text>
+  <text x="430" y="324" text-anchor="middle" class="small">экран ошибки с текстом по коду; в журнале только код, без путей и данных</text>
+  <text x="20" y="364" class="small">Зелёный путь — норма. Красные ветки — отказ: база не меняется, ничего не чинится автоматически.</text>
+</svg>
+</div>
+</div>
+
+<h3>Что здесь важно</h3>
+<ul class="steps">
+  <li><b>Файл проверяется первым.</b> Если это не база, версию читать бессмысленно: сразу стоп.</li>
+  <li><b>Копия делается только для старой непустой базы.</b> Если миграция что-то испортит, исходник остаётся на месте. Копия лежит в <code>backups/</code> рядом с базой.</li>
+  <li><b>Если копия не удалась, миграция не запускается.</b> Тогда приложение показывает <code>db_backup_failed</code> и данные не меняет. Этой ветки на схеме нет, чтобы не загромождать картинку.</li>
+  <li><b>Миграции идут по одной.</b> Каждая в своей транзакции вместе с новым номером версии. Если что-то сломалось, откатывается только эта миграция.</li>
+  <li><b>Журнал пишет одну строку.</b> Только номер версии, без путей и без данных.</li>
+</ul>
+<p>Отказы — это <b>анти-цель</b> в документе: повреждённую или более новую базу нельзя пересоздавать, удалять или «чинить» автоматически. Поэтому обе красные ветки заканчиваются одним: файл не тронут.</p>
+
+<h2>5. Что увидит пользователь при проблемах</h2>
+<p>Если база не открылась, окно показывает понятный текст по коду ошибки, путь к файлу базы и фразу, что файл не изменён. Ниже — четыре сообщения из документа. Это черновик: исполнитель может сократить.</p>
+
+<div class="card msg"><b>Новее приложения</b> — <code>db_schema_newer</code><p>«База данных создана более новой версией Second Brain. Обновите приложение. Файл базы не изменён.»</p></div>
+<div class="card msg"><b>Файл повреждён</b> — <code>db_corrupt</code><p>«Файл базы данных повреждён. Приложение его не изменяло. Восстановите данные из резервной копии или перенесите файл в другое место, чтобы начать с пустой базы.»</p></div>
+<div class="card msg"><b>Не вышло сделать копию</b> — <code>db_backup_failed</code><p>«Не удалось сделать резервную копию перед обновлением базы. Обновление не выполнено, данные не изменены. Проверьте свободное место на диске.»</p></div>
+<div class="card msg"><b>Не вышло открыть</b> — <code>db_open_failed</code> (всё остальное: нет прав, нет места)<p>«Не удалось открыть базу данных. Данные не изменены.»</p></div>
+
+<p>Кнопку «Перезапустить» для этих ошибок либо не показывать, либо показывать с пояснением: без исправления причины ошибка вернётся. Решит исполнитель по существующему экрану «Ядро остановилось». Ошибки SQLite во время работы (например, диск заполнился) идут обычным путём: изменение откатывается, интерфейс показывает ошибку, как и раньше.</p>
+
+<h2>6. Как проверим</h2>
+<h3>Автоматические проверки (Haiku пишет, <code>npm test</code> и e2e запускают)</h3>
+<div class="grid">
+  <div class="card"><h3>Тот же контрактный тест</h3><p>Один и тот же набор проверок для памяти и для SQLite на временном файле. Если память проходит, SQLite обязан проходить тоже.</p></div>
+  <div class="card"><h3>Миграции</h3><p>Новая база получает последнюю версию. Повторное открытие ничего не меняет. Новее — отказ, файл байт в байт тот же. Мусор — «повреждён». Копия перед миграцией появляется и открывается. Копия не удалась — версия не меняется.</p></div>
+  <div class="card"><h3>Перезапуск в Electron (e2e)</h3><p>Ввёл настройки провайдера, вышел, запустил с тем же профилем: адрес и модель на месте. Прошёл мастер, перезапустил: мастера нет.</p></div>
+</div>
+
+<h3>Внешний скрипт для упакованного приложения (ты запускаешь сам)</h3>
+<p>Упакованная сборка в песочнице не запускается: блокировка «одна копия» требует сокет, которого в песочнице нет. Поэтому нужен короткий скрипт <code>scripts/outside/s2-2a-check.sh</code>, сделанный по образцу <code>s2-1-check.sh</code>.</p>
+<ol class="steps">
+  <li>Скрипт создаёт временные HOME и настройки, запускает упакованное приложение и ждёт строку <code>database: opened v1</code> в журнале.</li>
+  <li>Проверяет, что папка <code>data</code> имеет права 0700 и файл базы существует.</li>
+  <li>Ты вводишь адрес и модель провайдера и выходишь (Ctrl+Q).</li>
+  <li>Скрипт запускает приложение снова и спрашивает, видны ли адрес и модель. В журнале второго запуска снова <code>database: opened v1</code>, без миграции.</li>
+</ol>
+<p>Скрипт не трогает ключ и keyring. Перед тем как отдать его тебе, оркестратор прочитает его целиком.</p>
+
+<h2>7. Проверьте эти решения</h2>
+<p>Ниже решения, которые я принял сам, без отдельного вопроса к тебе. Если что-то не нравится, скажи, какое.</p>
+<ol class="check">
+  <li><b>Код только в core-host.</b> Браузерное демо остаётся на IndexedDB, <code>packages/core</code> не импортирует <code>node:sqlite</code>. Иначе демо могло бы сломаться (анти-цель).</li>
+  <li><b>Файл в <code>&lt;профиль&gt;/data/</code>, права папки 0700.</b> Читать и писать может только владелец.</li>
+  <li><b>Одно соединение и одна очередь</b> для всех чтений и записей. Самый простой правильный вариант. Цена: чтение ждёт запись, но это миллисекунды для одного пользователя.</li>
+  <li><b>WAL и <code>synchronous=FULL</code>.</b> Запись самая надёжная; импорт при этом чуть медленнее.</li>
+  <li><b>Отметка «мастер пройден» остаётся в localStorage окна, в базу не переносится.</b> Здесь выбрано иначе, чем предлагалось сначала: сначала предлагалось перенести её в базу. Причина: перенос требует нового метода <code>CoreClient</code>, новой схемы канала, фейков и демо, а для вопроса «настройки не сохраняются» пользы нет. Цена, если решение неверно: после восстановления копии в чистую установку мастер покажется один раз.</li>
+  <li><b>Повреждённый файл вместо базы = «файл повреждён».</b> Любой чужой файл на месте базы показывается как повреждённый. Тихо создать пустую базу поверх него нельзя: это потеря данных.</li>
+  <li><b>Отдельной блокировки файла нет.</b> Есть блокировка единственного экземпляра приложения. Внутри миграции версия перечитывается заново, поэтому миграция не применится дважды, даже если два процесса откроют файл.</li>
+  <li><b>Копии перед миграцией не удаляются сами.</b> Правила хранения решим в S2-2b вместе с форматом резервной копии. Пока копии копятся в <code>backups/</code>, и место на диске занимают только они.</li>
+  <li><b>В журнале одна строка с номером версии.</b> Ни путей, ни данных: в журнале не должно быть ничего личного.</li>
+</ol>
+
+<h2>8. Что дальше</h2>
+<p>Сначала твой ответ. Дальше по порядку:</p>
+<ol class="steps">
+  <li><b>Ты читаешь и пишешь «да» или что поправить.</b></li>
+  <li><b>План реализации.</b> Разбиваю работу на маленькие шаги, у каждого свой критерий готовности.</li>
+  <li><b>Код пишет Haiku через субагентов.</b> Я ставлю задачи и не пишу код сам.</li>
+  <li><b>Я проверяю результат.</b> Прочитаю код, запущу <code>npm run typecheck</code>, <code>npm run lint</code>, <code>npm test</code>, <code>npm run e2e</code> и <code>npm run e2e:electron</code>.</li>
+  <li><b>Ты запускаешь внешний скрипт</b> на упакованной сборке. Это последняя проверка.</li>
+</ol>
+<p>Что остаётся исполнителю без вопросов к тебе: имена внутренних функций, разводка ошибки старта через main в окно, вид экрана ошибки, включать ли <code>foreign_keys</code>.</p>
+
+<h2>Словарик</h2>
+<dl>
+  <dt>SQLite</dt><dd>база данных, которая хранится одним файлом, без отдельного сервера</dd>
+  <dt>миграция</dt><dd>аккуратное изменение структуры базы при обновлении приложения, по порядку, с номером версии</dd>
+  <dt>WAL</dt><dd>режим журнала SQLite: сначала запись идёт в отдельный журнал, потом в основной файл; надёжнее при сбое</dd>
+  <dt>JSON</dt><dd>текстовый формат записи данных в виде «имя: значение» в фигурных скобках</dd>
+  <dt>индекс</dt><dd>ярлычок, по которому базу быстро находит нужную строку, не перебирая все подряд</dd>
+  <dt>core-host</dt><dd>отдельный процесс с ядром; кухня; единственный, кто открывает базу</dd>
+  <dt>транзакция</dt><dd>набор изменений, который применяется целиком или не применяется вовсе</dd>
+</dl>
+
+</main>
+</body>
+</html>
