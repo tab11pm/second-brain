@@ -1,35 +1,53 @@
 import { useQuery } from "@tanstack/react-query";
 import { NavLink } from "react-router";
-import type { CoreStatus } from "@second-brain/plugin-sdk";
-import { cn } from "@second-brain/ui";
+import type { CoreStatus, JobDto } from "@second-brain/plugin-sdk";
+import { cn, drawnLevel } from "@second-brain/ui";
 import { useCore } from "../core-context";
 import { ru } from "../i18n/ru";
 import { qk } from "../queries";
-import { progressingJobs } from "../queue-progress";
+import { progressingJobs, stageTotal } from "../queue-progress";
 
-// The queue at a glance, above Settings in the menu: progress bar, label and one state line.
+// The queue at a glance, above Settings in the menu: one bar per stage, one label and one state line.
+// Collect and index both read the imports, as on the Status screen; AI reads the cards.
+const STAGES: { label: string; type: JobDto["type"]; fill: string }[] = [
+  { label: "collect", type: "import", fill: "bg-stage-1" },
+  { label: "index", type: "import", fill: "bg-stage-2" },
+  { label: "ai", type: "card", fill: "bg-stage-3" },
+];
+
 export function WorkSummary() {
   const core = useCore();
   const status = useQuery({ queryKey: qk.status, queryFn: () => core.getStatus(), refetchInterval: 2000 });
   const s = status.data;
   const state = s === undefined ? null : summaryState(s);
   const failed = s !== undefined && !s.paused && s.jobCounts.failed > 0;
+  const bars = s === undefined ? [] : barsOf(s);
 
   return (
     <NavLink
       to="/status"
       title={ru["nav.status"]!}
       className={({ isActive }) =>
-        cn("flex flex-col gap-1.5 rounded-xl px-3 py-2 text-sm hover:bg-accent", isActive && "bg-selected")
+        cn("flex flex-col gap-[7px] rounded-xl p-3 text-sm hover:bg-accent", isActive && "bg-selected")
       }
     >
-      <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded-full bg-accent">
-        <span
-          className="block h-full rounded-full bg-linear-to-r from-stage-1 via-stage-2 to-stage-3 transition-[width] motion-reduce:transition-none"
-          style={{ width: `${s === undefined ? 0 : progressPercent(s)}%` }}
-        />
+      <span aria-hidden="true" className="flex w-full gap-1">
+        {bars.map((bar) => (
+          <span key={bar.label} className="relative block h-1.5 min-w-0 flex-1 overflow-hidden rounded-[6px] bg-track">
+            <span
+              data-level={bar.level}
+              className={cn(
+                "absolute inset-y-0 left-0 overflow-hidden rounded-[6px] transition-[width] motion-reduce:transition-none",
+                bar.fill,
+              )}
+              style={{ width: `${bar.level * 100}%` }}
+            >
+              {bar.running && <span className="stage-sheen absolute inset-0" />}
+            </span>
+          </span>
+        ))}
       </span>
-      <span className="font-medium max-[1179px]:sr-only">{ru["nav.status"]!}</span>
+      <span className="font-normal max-[1179px]:sr-only">{ru["nav.status"]!}</span>
       <span role="status" className={cn("text-xs text-muted-foreground max-[1179px]:sr-only", failed && "text-destructive")}>
         {state}
       </span>
@@ -37,11 +55,18 @@ export function WorkSummary() {
   );
 }
 
-// Succeeded over everything except cancelled; an empty queue counts as done.
-function progressPercent(s: CoreStatus): number {
-  const { succeeded, queued, running, retry_wait, failed } = s.jobCounts;
-  const total = succeeded + queued + running + retry_wait + failed;
-  return total === 0 ? 100 : Math.round((succeeded / total) * 100);
+// An empty queue is finished: every bar full. A stage with no jobs in a busy queue stays empty. A started stage
+// is drawn at least a little (drawnLevel), so 4 of 25 527 does not look empty.
+function barsOf(s: CoreStatus) {
+  const queueEmpty = stageTotal(s.jobCounts) === 0;
+  return STAGES.map((stage) => {
+    const counts = s.jobCountsByType[stage.type];
+    const total = stageTotal(counts);
+    const level = queueEmpty ? 1 : total === 0 ? 0 : drawnLevel(counts.succeeded / total);
+    // Paused, finished or blocked stages stand still: a blocked card is waiting for a model or budget.
+    const moving = !s.paused && counts.running > 0 && (stage.type === "import" || s.blockedCount === 0);
+    return { label: stage.label, fill: stage.fill, level, running: moving };
+  });
 }
 
 function summaryState(s: CoreStatus): string {

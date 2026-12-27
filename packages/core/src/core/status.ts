@@ -6,6 +6,7 @@ export const JOB_STATES = ["queued", "running", "succeeded", "retry_wait", "fail
 // Counts come from the repository; only the jobs that carry errors or the last import are loaded.
 export interface StatusSnapshot {
   jobCounts: Record<JobState, number>;
+  jobCountsByType: CoreStatus["jobCountsByType"];
   blockedCount: number;
   counts: { projects: number; sessions: number; messages: number; cards: number };
   errorJobs: JobRow[]; // failed and retry_wait
@@ -28,6 +29,7 @@ export function buildStatus(
     paused: env.paused,
     providerConfigured: env.providerConfigured,
     jobCounts: snap.jobCounts,
+    jobCountsByType: snap.jobCountsByType,
     blockedCount: snap.blockedCount,
     lastImportAt,
     lastErrors,

@@ -224,6 +224,23 @@ describe("createCore", () => {
     expect(status.lastErrors).toEqual([expect.objectContaining({ code: "unknown_format" })]);
   });
 
+  test("status counts imports and cards by state", async () => {
+    const { repo, deps } = setup();
+    // Created before the jobs exist: a running job is requeued when the core starts.
+    const core = await createCore(deps);
+    await repo.write(async (tx) => {
+      await tx.put("jobs", { ...newJob("import", "import:a", { sessionId: "a" }, "p1", NOW_ISO), state: "succeeded" });
+      await tx.put("jobs", newJob("import", "import:b", { sessionId: "b" }, "p1", NOW_ISO));
+      await tx.put("jobs", { ...newJob("card", "card:c", { chunkId: "c" }, "p1", NOW_ISO), state: "succeeded" });
+      await tx.put("jobs", { ...newJob("card", "card:d", { chunkId: "d" }, "p1", NOW_ISO), state: "running" });
+      await tx.put("jobs", newJob("card", "card:e", { chunkId: "e" }, "p1", NOW_ISO));
+    });
+    const status = await core.getStatus();
+    expect(status.jobCountsByType.import).toMatchObject({ succeeded: 1, queued: 1, running: 0 });
+    expect(status.jobCountsByType.card).toMatchObject({ succeeded: 1, running: 1, queued: 1 });
+    expect(status.jobCountsByType.card.succeeded + status.jobCountsByType.import.succeeded).toBe(status.jobCounts.succeeded);
+  });
+
   test("invalid provider settings are rejected before anything is stored", async () => {
     const { repo, deps } = setup();
     const core = await createCore(deps);

@@ -15,6 +15,8 @@ export interface CoreStatus {
   paused: boolean;
   providerConfigured: boolean;
   jobCounts: Record<JobState, number>;
+  // The same counts per job type (the menu's stage bars read them without listing the jobs).
+  jobCountsByType: Record<JobDto["type"], Record<JobState, number>>;
   blockedCount: number;
   lastImportAt: string | null;
   lastErrors: { jobId: string; code: string; message: string; at: string }[];

@@ -222,4 +222,42 @@ describe("LiquidStepper", () => {
     expect(lastRequest).toBeGreaterThan(0);
     expect(lastRequest).toBeLessThanOrEqual(1200);
   });
+
+  it("draws a started step (4 of 25527) with a visible, drifting front", () => {
+    fakeFrames();
+    const tiny: LiquidStep[] = [
+      { label: "Сбор", done: 1353, total: 1353, value: "1353 из 1353", caption: "" },
+      { label: "Индексация", done: 53680, total: 53680, value: "53 680 из 53 680", caption: "" },
+      { label: "AI-обработка", done: 4, total: 25527, value: "4 из 25 527", caption: "карточек" },
+    ];
+    const { container } = render(<LiquidStepper steps={tiny} />);
+    const liquid = container.querySelectorAll("g[visibility]")[2];
+    expect(liquid?.getAttribute("visibility")).toBe("visible");
+    // Only the started step drifts; the full ones are still.
+    expect(container.querySelectorAll(".liquid-drift")).toHaveLength(1);
+    expect(container.querySelector(".liquid-drift")?.closest("[clip-path]")?.getAttribute("clip-path")).toContain("-pc-2");
+    // The aria value is the real ratio, not the drawn one.
+    expect(screen.getByRole("progressbar", { name: "AI-обработка" }).getAttribute("aria-valuetext")).toBe("4 из 25 527, карточек");
+  });
+
+  it("hides an empty step and keeps a complete step still, with its cover on", () => {
+    fakeFrames();
+    const { container } = render(
+      <LiquidStepper steps={[{ label: "a", done: 1, total: 1, caption: "" }, { label: "b", done: 0, total: 25527, caption: "" }]} />,
+    );
+    expect(container.querySelectorAll("g[visibility]")[1]?.getAttribute("visibility")).toBe("hidden");
+    expect(container.querySelectorAll(".liquid-drift")).toHaveLength(0);
+    const covers = [...container.querySelectorAll<SVGRectElement>("g[clip-path] > rect[opacity]")];
+    expect(covers[0]?.getAttribute("opacity")).toBe("1");
+    expect(covers[1]?.getAttribute("opacity")).toBe("0");
+  });
+
+  it("keeps the cover off until real completion, so the wave stays visible at 0.99", () => {
+    fakeFrames();
+    const { container } = render(
+      <LiquidStepper steps={[{ label: "a", done: 99, total: 100, caption: "" }]} />,
+    );
+    const cover = container.querySelector<SVGRectElement>("g[clip-path] > rect[opacity]");
+    expect(cover?.getAttribute("opacity")).toBe("0");
+  });
 });

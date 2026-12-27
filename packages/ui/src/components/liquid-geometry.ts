@@ -22,6 +22,15 @@ export const LEAN_MAX = 30;
 // The colour and the glow of a joined waist reach this far into each pill (px).
 export const SPREAD = 65;
 
+// A started step always shows liquid: any ratio above 0 is drawn at least MIN_DRAWN of the pill, so a
+// 4 of 25527 step still has a visible, moving front. Mapping is monotone; 0 stays 0 and 1 stays 1.
+export const MIN_DRAWN = 0.18;
+export function drawnLevel(ratio: number): number {
+  if (ratio <= 0) return 0;
+  if (ratio >= 1) return 1;
+  return MIN_DRAWN + (1 - MIN_DRAWN) * ratio;
+}
+
 export type Span = { l: number; r: number };
 export type Goal = { connect: number; bulge: number; lean: number; thick: number };
 

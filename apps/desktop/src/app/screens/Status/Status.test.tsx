@@ -15,6 +15,7 @@ const STATUS: CoreStatus = {
   paused: false,
   providerConfigured: false,
   jobCounts: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 },
+  jobCountsByType: { import: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 }, card: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 } },
   blockedCount: 0,
   lastImportAt: null,
   lastErrors: [],
