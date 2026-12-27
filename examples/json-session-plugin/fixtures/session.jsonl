@@ -1,0 +1,3 @@
+{"type":"session","id":"fixture-session-1","cwd":"/fictional/project","title":"Пример импорта","startedAt":"2026-12-01T10:00:00.000Z"}
+{"type":"message","id":"fixture-message-1","role":"user","text":"Как исправить тесты?","timestamp":"2026-12-01T10:01:00.000Z"}
+{"type":"message","id":"fixture-message-2","role":"assistant","text":"Сначала проверьте точную ошибку, затем запустите узкий тест.","timestamp":"2026-12-01T10:02:00.000Z"}

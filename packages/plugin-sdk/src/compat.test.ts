@@ -5,6 +5,11 @@ test("compatible range", () => {
   expect(checkCompatibility("^1.0.0")).toEqual({ ok: true });
 });
 
+test("a 1.0 plugin still runs on the 1.1 host", () => {
+  expect(checkCompatibility("^1.0.0")).toEqual({ ok: true });
+  expect(checkCompatibility("^1.1.0")).toEqual({ ok: true });
+});
+
 test("unknown major is unsupported", () => {
   expect(checkCompatibility("^2.0.0")).toEqual({ ok: false, reason: "unsupported_major" });
 });

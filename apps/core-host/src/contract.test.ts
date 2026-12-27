@@ -42,6 +42,8 @@ const CALLS: [CoreMethod, unknown[]][] = [
   ["cancelRunning", []],
   ["retryFailed", []],
   ["search", [{ text: "тест", limit: 5 }]],
+  ["listRecentCards", [{ limit: 5 }]],
+  ["listReplacements", []],
   ["getRecord", ["missing"]],
   ["getSourceExcerpt", ["missing", { before: 1, after: 1 }]],
   ["confirmSupersedes", ["missing"]],
@@ -133,5 +135,19 @@ describe("schemas", () => {
     expect(coreClientSchemas.listJobs.safeParse([]).success).toBe(true);
     expect(coreClientSchemas.getSourceExcerpt.safeParse(["m1"]).success).toBe(true);
     expect(coreClientSchemas.getStatus.safeParse([1]).success).toBe(false);
+  });
+
+  test("listRecentCards validates limit, since, types and cursor", () => {
+    const ok = (q: unknown) => coreClientSchemas.listRecentCards.safeParse([q]).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ limit: 1, since: "2026-09-27T00:00:00.000Z", types: ["decision"], cursor: "abc" })).toBe(true);
+    expect(ok({ limit: 0 })).toBe(false);
+    expect(ok({ limit: 51 })).toBe(false);
+    expect(ok({ limit: 2.5 })).toBe(false);
+    expect(ok({ since: "yesterday" })).toBe(false);
+    expect(ok({ types: ["note"] })).toBe(false);
+    expect(ok({ cursor: "x".repeat(513) })).toBe(false);
+    expect(ok({ extra: 1 })).toBe(false);
+    expect(coreClientSchemas.listReplacements.safeParse([]).success).toBe(true);
   });
 });

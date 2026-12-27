@@ -19,7 +19,7 @@ import {
 } from "./core/provider";
 import { readPaused, toJobDto } from "./core/queue";
 import { readExcerpt, readRecord } from "./core/records";
-import { buildStatus } from "./core/status";
+import { buildStatus, JOB_STATES } from "./core/status";
 import { ensureSources, toSourceDto } from "./core/sources";
 import { syncSources } from "./core/sync";
 import { readImportEstimate, summarizeUsage } from "./core/usage";
@@ -32,7 +32,8 @@ import { createEventBus } from "./plugin-host/events";
 import { createPluginHost } from "./plugin-host/host";
 import type { Repository } from "./repository";
 import type { JobRow } from "./rows";
-import { searchRecords } from "./search/search";
+import { buildSearchDocuments, searchRecords } from "./search/search";
+import { listRecentCardsFrom, listReplacementsFrom } from "./recent/recent";
 
 export interface CoreDeps {
   repo: Repository;
@@ -42,19 +43,25 @@ export interface CoreDeps {
   platform: "linux" | "win32";
   bundled: PluginModule[];
   installCandidates: PluginModule[];
+  safeMode?: boolean;
   // The API key lives only here, in memory (LLM-07).
   secrets: { get(): string | null; set(v: string | null): void; storage: "system" | "memory" };
 }
 
 export interface Core extends CoreClient {
-  tick(): Promise<void>;
+  // Without a type both job lanes run; with one, only that lane (its leases, retries and queued jobs).
+  tick(type?: JobRow["type"]): Promise<void>;
   dispose(): Promise<void>;
+  replaceExternalPlugin(id: string, module: PluginModule, rollback: () => Promise<void>): Promise<void>;
+  saveSnapshot(path: string): Promise<{ sizeBytes: number; createdAt: string }>;
+  restoreSnapshot(path: string): Promise<{ safetyPath: string; missingPlugins: string[] }>;
 }
 
 const notFound = (message: string) => new SbError({ code: "not_found", message, retryable: false });
 
 export async function createCore(deps: CoreDeps): Promise<Core> {
   const { repo, now } = deps;
+  await repo.rebuildSearchIndex?.(buildSearchDocuments);
 
   // The previous run may have died mid-job. Its lease is gone, so the job goes back to the queue (JOB-01).
   await repo.write(async (tx) => {
@@ -71,6 +78,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     now,
     bundled: deps.bundled,
     installCandidates: deps.installCandidates,
+    safeMode: deps.safeMode,
     events,
   });
   await host.init();
@@ -85,11 +93,13 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     concurrency: { import: 1, card: 1 },
     handlers: createHandlers({ repo, host, events, now, activeProvider }),
     env: async () => {
-      const usage = await repo.read((tx) => tx.all("usage"));
+      const row = await readProviderRow(repo);
+      // Without a token limit the budget cannot be exhausted, so the usage rows are not read on every tick.
+      const usage = row?.tokenLimit == null ? [] : await repo.read((tx) => tx.all("usage"));
       return {
         paused: await readPaused(repo),
         providerConfigured: (await activeProvider()) !== null,
-        budgetExhausted: budgetExhausted(await readProviderRow(repo), usage),
+        budgetExhausted: budgetExhausted(row, usage),
       };
     },
     onChange: (jobId) => events.emit({ type: "job.changed", jobId }),
@@ -114,16 +124,43 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
   const setPaused = (paused: boolean) => repo.write((tx) => tx.put("settings", { id: "queue", value: { paused } }));
   const projectSnapshot = () =>
     repo.read(async (tx) => ({ projects: await tx.all("projects"), sessions: await tx.all("sessions") }));
+  let restoring = false;
+  const pendingSyncs = new Set<Promise<void>>();
+  const runSync = (opts?: Parameters<typeof syncSources>[1]): Promise<void> => {
+    if (restoring) return Promise.resolve();
+    const operation = syncSources({ repo, host, events, now }, opts);
+    pendingSyncs.add(operation);
+    void operation.then(() => pendingSyncs.delete(operation), () => pendingSyncs.delete(operation));
+    return operation;
+  };
+
+  async function finishRestore(): Promise<string[]> {
+    await host.reload();
+    await ensureSources(repo, host.enabled(), deps.platform);
+    const plugins = await repo.read((tx) => tx.all("plugins"));
+    for (const plugin of plugins) events.emit({ type: "plugin.stateChanged", pluginId: plugin.id });
+    events.emit({ type: "record.changed", recordId: "*" });
+    return plugins.filter((plugin) => plugin.state === "missing").map((plugin) => plugin.id);
+  }
 
   return {
     async getStatus() {
-      const snap = await repo.read(async (tx) => ({
-        jobs: await tx.all("jobs"),
-        projects: await tx.all("projects"),
-        sessions: await tx.all("sessions"),
-        messages: await tx.all("messages", { current: true }),
-        cards: await tx.all("cards", { status: "ready" }),
-      }));
+      const snap = await repo.read(async (tx) => {
+        const jobCounts = {} as Record<JobState, number>;
+        for (const state of JOB_STATES) jobCounts[state] = await tx.count("jobs", { state });
+        return {
+          jobCounts,
+          blockedCount: jobCounts.queued - (await tx.count("jobs", { state: "queued", blockedReason: null })),
+          counts: {
+            projects: await tx.count("projects"),
+            sessions: await tx.count("sessions"),
+            messages: await tx.count("messages", { current: true }),
+            cards: await tx.count("cards", { status: "ready" }),
+          },
+          errorJobs: [...(await tx.all("jobs", { state: "failed" })), ...(await tx.all("jobs", { state: "retry_wait" }))],
+          importJobs: await tx.all("jobs", { type: "import", state: "succeeded" }),
+        };
+      });
       return buildStatus(snap, { paused: await readPaused(repo), providerConfigured: (await activeProvider()) !== null });
     },
 
@@ -199,14 +236,17 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       return repo.read((tx) => readImportEstimate(tx, tariff));
     },
 
-    runSync: (opts) => syncSources({ repo, host, events, now }, opts),
+    runSync,
 
     async listJobs(f) {
-      const jobs = await repo.read((tx) => tx.all("jobs"));
-      return jobs
-        .filter((j) => !f?.state || f.state.includes(j.state))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map(toJobDto);
+      // A state filter reads only those states (indexed); without one every job is read.
+      const jobs = await repo.read(async (tx) => {
+        if (!f?.state) return tx.all("jobs");
+        const out: JobRow[] = [];
+        for (const state of new Set(f.state)) out.push(...(await tx.all("jobs", { state })));
+        return out;
+      });
+      return jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(toJobDto);
     },
 
     async pauseQueue() {
@@ -229,7 +269,10 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       await changeJobs(["failed"], { type: "manualRetry" });
     },
 
-    search: (q) => repo.read((tx) => searchRecords(tx, q, now())),
+    search: (q) => repo.search ? repo.search(q, now()) : repo.read((tx) => searchRecords(tx, q, now())),
+
+    listRecentCards: (q) => repo.listRecentCards ? repo.listRecentCards(q) : repo.read((tx) => listRecentCardsFrom(tx, q)),
+    listReplacements: () => repo.listReplacements ? repo.listReplacements() : repo.read((tx) => listReplacementsFrom(tx)),
 
     async getRecord(id) {
       const record = await repo.read((tx) => readRecord(tx, id));
@@ -288,6 +331,11 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       return plugin;
     },
 
+    async replaceExternalPlugin(id, module, rollback) {
+      await host.replace(id, module, rollback);
+      await ensureSources(repo, host.enabled(), deps.platform);
+    },
+
     async enablePlugin(id) {
       await host.enable(id);
       await ensureSources(repo, host.enabled(), deps.platform);
@@ -307,13 +355,41 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     listTombstones: () => listTombstones(repo),
     removeTombstone: (id) => removeTombstone(repo, id),
     exportData: (format) => exportData({ repo, now }, format),
-    createBackup: () => createBackup({ repo, now }),
-    restoreBackup: (content) =>
-      restoreBackup({ repo, now, events, host, runner, platform: deps.platform }, content),
+    createBackup: () => repo.snapshotTo ? Promise.reject(new SbError({ code: "backup.unsupported", message: "Используйте снимок SQLite", retryable: false })) : createBackup({ repo, now }),
+    restoreBackup: (content) => repo.swapFrom
+      ? Promise.reject(new SbError({ code: "backup.unsupported", message: "Используйте снимок SQLite", retryable: false }))
+      : restoreBackup({ repo, now, events, host, runner, platform: deps.platform }, content),
+
+    saveSnapshot(path) {
+      if (!repo.snapshotTo) return Promise.reject(new SbError({ code: "backup.unsupported", message: "SQLite backup is unavailable", retryable: false }));
+      return repo.snapshotTo(path);
+    },
+
+    async restoreSnapshot(path) {
+      if (!repo.swapFrom) throw new SbError({ code: "backup.unsupported", message: "SQLite restore is unavailable", retryable: false });
+      let safetyPath: string;
+      try {
+        ({ safetyPath } = await repo.swapFrom(path, async (tx) => {
+          for (const job of await tx.all("jobs", { state: "running" })) await tx.put("jobs", transition(job, { type: "leaseExpired" }, now()));
+          await tx.put("settings", { id: "queue", value: { paused: true } });
+          for (const source of await tx.all("sources")) {
+            await tx.put("sources", { ...source, root: "", diagnostic: { status: "not_found", message: "После восстановления повторно выберите папку источника.", expected: "Папка источника" } });
+          }
+        }, async () => {
+          restoring = true;
+          await Promise.all([...pendingSyncs]);
+          await runner.quiesce();
+        }));
+      } finally {
+        restoring = false;
+        runner.resume();
+      }
+      return { safetyPath, missingPlugins: await finishRestore() };
+    },
 
     subscribe: events.subscribe,
 
-    tick: () => runner.tick(),
+    tick: (type) => runner.tick(type),
 
     async dispose() {
       runner.cancelRunning();

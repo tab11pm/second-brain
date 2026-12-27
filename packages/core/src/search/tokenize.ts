@@ -25,3 +25,12 @@ export function tokenStream(text: string): string[] {
 export function tokenize(text: string): string[] {
   return [...new Set(tokenStream(text))];
 }
+
+export function foldSearchText(text: string): string {
+  return Array.from(text, (char) => {
+    const compatible = char.normalize("NFKC");
+    const stable = compatible.length === char.length ? compatible : char;
+    const lower = stable.toLowerCase();
+    return lower.length === stable.length ? lower.replace(/ё/g, "е") : stable;
+  }).join("");
+}

@@ -1,0 +1,12 @@
+{
+  "id": "example.json-sessions",
+  "name": "Пример: JSON-сессии",
+  "version": "1.0.0",
+  "apiVersionRange": "^1.0.0",
+  "description": "Импортирует вымышленные JSONL-сессии для проверки установки плагинов.",
+  "author": "Second Brain",
+  "license": "MIT",
+  "capabilities": ["connector", "ui-page"],
+  "entries": { "backend": "backend.js", "ui": "ui.js" },
+  "declaredAccess": ["Читает выбранную пользователем папку с JSONL-сессиями", "Сохраняет импортированные записи в базе знаний"]
+}

@@ -82,6 +82,13 @@ describe("enqueueImports", () => {
     });
     expect(await enqueueImports(repo, NOW)).toBe(0);
   });
+
+  test("restored sources with no remapped root are not enqueued", async () => {
+    const repo = await setup([found("s1", null)]);
+    await select(repo);
+    await repo.write((tx) => tx.put("sources", { ...SOURCE, root: "" }));
+    expect(await enqueueImports(repo, NOW)).toBe(0);
+  });
 });
 
 describe("nextSyncAt", () => {

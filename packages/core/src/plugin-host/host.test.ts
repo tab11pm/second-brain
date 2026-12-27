@@ -230,6 +230,22 @@ describe("plugin host", () => {
     expect(await host.list()).toEqual([]);
   });
 
+  test("new bundled plugins are added to existing profiles once without re-enabling disabled plugins", async () => {
+    const repo = createMemoryRepository();
+    const first = createPluginHost({ repo, fs, fetch, now: () => NOW, bundled: [plugin("old")], installCandidates: [], events: createEventBus() });
+    await first.init();
+    await first.disable("old");
+    const upgraded = createPluginHost({ repo, fs, fetch, now: () => NOW, bundled: [plugin("old"), plugin("new")], installCandidates: [], events: createEventBus() });
+    await upgraded.init();
+    const upgradedRows = await upgraded.list();
+    expect(upgradedRows.find((row) => row.id === "old")).toMatchObject({ state: "disabled" });
+    expect(upgradedRows.find((row) => row.id === "new")).toMatchObject({ state: "enabled", builtIn: true });
+    await upgraded.remove("new", { deleteData: false });
+    const restarted = createPluginHost({ repo, fs, fetch, now: () => NOW, bundled: [plugin("old"), plugin("new")], installCandidates: [], events: createEventBus() });
+    await restarted.init();
+    expect((await restarted.list()).map((row) => row.id)).toEqual(["old"]);
+  });
+
   test("later runs re-activate enabled plugins and mark unknown modules missing", async () => {
     const repo = createMemoryRepository();
     const first = createPluginHost({
@@ -258,12 +274,53 @@ describe("plugin host", () => {
     expect(byId).toEqual({ alpha: "enabled", gone: "missing" });
   });
 
+  test("safe mode leaves external plugin rows untouched while skipping their code", async () => {
+    const repo = createMemoryRepository();
+    const first = createPluginHost({ repo, fs, fetch, now: () => NOW, bundled: [], installCandidates: [plugin("external")], events: createEventBus() });
+    await first.init();
+    await first.install("external");
+    const safe = createPluginHost({ repo, fs, fetch, now: () => NOW, bundled: [], installCandidates: [], safeMode: true, events: createEventBus() });
+    await safe.init();
+    expect(await safe.list()).toMatchObject([{ id: "external", state: "enabled", builtIn: false }]);
+    expect(safe.enabled()).toEqual([]);
+  });
+
   test("enabled() lists plugins in install order", async () => {
     const { host } = setup({ installCandidates: [plugin("beta"), plugin("alpha")] });
     await host.init();
     await host.install("beta");
     await host.install("alpha");
     expect(host.enabled().map((p) => p.id)).toEqual(["beta", "alpha"]);
+  });
+
+  test("external replacement rolls back activation and preserves plugin metadata", async () => {
+    const oldActivate = vi.fn();
+    const oldDispose = vi.fn();
+    const old = plugin("alpha", { activate: oldActivate, dispose: oldDispose });
+    const { repo, host } = setup({ installCandidates: [old] });
+    await host.init();
+    await host.install("alpha");
+    const before = (await repo.read((tx) => tx.get("plugins", "alpha")))!;
+    const rollback = vi.fn(async () => {});
+    const next = plugin("alpha", { activate: vi.fn(async () => { throw new Error("broken update"); }) });
+    await expect(host.replace("alpha", next, rollback)).rejects.toMatchObject({ code: "plugin_replace_failed" });
+    const after = (await repo.read((tx) => tx.get("plugins", "alpha")))!;
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(oldActivate).toHaveBeenCalledTimes(2);
+    expect(after).toEqual(before);
+    expect(host.enabled()[0]?.module).toBe(old);
+  });
+
+  test("does not claim rollback succeeded when the previous plugin cannot reactivate", async () => {
+    const oldActivate = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("old backend unavailable"));
+    const old = plugin("alpha", { activate: oldActivate });
+    const { host } = setup({ installCandidates: [old] });
+    await host.init();
+    await host.install("alpha");
+    await expect(host.replace("alpha", plugin("alpha", { activate: vi.fn(async () => { throw new Error("broken update"); }) }), async () => {}))
+      .rejects.toMatchObject({ code: "plugin_restore_failed" });
+    expect(host.enabled()).toHaveLength(0);
+    expect((await host.list()).find((item) => item.id === "alpha")?.error?.code).toBe("plugin_restore_failed");
   });
 
   test("event bus swallows listener exceptions and still notifies the others", () => {

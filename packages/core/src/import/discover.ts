@@ -47,6 +47,7 @@ export async function discoverSource(
       touched.add(project.id);
       const existing = sessions.find((s) => s.externalId === d.externalId);
       if (existing) {
+        if (d.sizeBytes < existing.sizeBytes) existing.cursor = null;
         Object.assign(existing, sessionFields(d), { missingAt: null });
       } else {
         sessions.push({

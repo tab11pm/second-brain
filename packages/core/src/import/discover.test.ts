@@ -95,6 +95,20 @@ describe("discoverSource", () => {
     expect((await repo.dump()).sessions.every((s) => s.missingAt === null)).toBe(true);
   });
 
+  test("byte-size shrink resets the cursor without deleting imported history", async () => {
+    const { repo, src, conn, ctx } = await setup([found("s1", "/work/app", T1, 16)]);
+    await discoverSource(repo, src, conn, ctx, NOW);
+    const id = first((await repo.dump()).sessions).id;
+    await repo.write(async (tx) => {
+      const row = await tx.get("sessions", id);
+      if (!row) throw new Error("session missing");
+      await tx.put("sessions", { ...row, cursor: "12", processedThroughOrder: 10 });
+    });
+    conn.sessions = [found("s1", "/work/app", T1, 4)];
+    await discoverSource(repo, src, conn, ctx, NOW);
+    expect(await repo.read((tx) => tx.get("sessions", id))).toMatchObject({ cursor: null, processedThroughOrder: 10, sizeBytes: 4 });
+  });
+
   test("an unavailable source records its diagnostic and marks nothing missing", async () => {
     const { repo, src, conn, ctx } = await setup([found("s1", "/work/app")]);
     await discoverSource(repo, src, conn, ctx, NOW);

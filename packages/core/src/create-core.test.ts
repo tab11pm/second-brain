@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { createCore } from "./create-core";
 import { newJob } from "./import/schedule";
 import { createMemoryRepository } from "./memory-repository";
+import type { Repository } from "./repository";
 import { createFakeConnector } from "./testing";
 import {
   KEY,
@@ -27,6 +28,73 @@ describe("createCore", () => {
     );
     await createCore(setup({ repo }).deps);
     expect((await repo.dump()).jobs[0]).toMatchObject({ state: "queued", leaseUntil: null, attempts: 1 });
+  });
+
+  test("restore pauses queued work and requires remapping source roots", async () => {
+    const connector = createFakeConnector();
+    const { repo, deps } = setup({ connector });
+    await repo.write((tx) => tx.put("sources", { id: "source", pluginId: "conn.fake", name: "Fake", root: "/old/profile", parserVersion: "fake-1", diagnostic: null, lastSuccessAt: NOW_ISO }));
+    const replacement = repo as Repository;
+    replacement.swapFrom = async (_path, fixup, afterValidated) => {
+      await afterValidated?.();
+      await repo.write(fixup);
+      return { safetyPath: "/safe.db" };
+    };
+    const core = await createCore(deps);
+    await core.restoreSnapshot("selected.db");
+    expect(await repo.read((tx) => tx.get("sources", "source"))).toMatchObject({
+      root: "",
+      diagnostic: { status: "not_found", message: "После восстановления повторно выберите папку источника." },
+    });
+    expect(await repo.read((tx) => tx.get("settings", "queue"))).toEqual({ id: "queue", value: { paused: true } });
+    await core.runSync();
+    expect(connector.discoverCalls).toBe(0);
+  });
+
+  test("invalid restore does not cancel or alter queued jobs", async () => {
+    const { repo, deps } = setup();
+    await repo.write((tx) => tx.put("jobs", newJob("import", "import:still-queued", { sessionId: "s" }, "p1", NOW_ISO)));
+    (repo as Repository).swapFrom = async () => { throw new SbError({ code: "backup_invalid", message: "invalid", retryable: false }); };
+    const core = await createCore(deps);
+    await expect(core.restoreSnapshot("invalid.db")).rejects.toMatchObject({ code: "backup_invalid" });
+    expect((await repo.dump()).jobs[0]).toMatchObject({ state: "queued" });
+  });
+
+  test("restore waits for discovery already reading the old source before replacing data", async () => {
+    const connector = createFakeConnector({ sessions: [{ externalId: "stale", projectPath: "/old/profile/project", title: "Stale", lastActivityAt: NOW_ISO, sizeBytes: 10, locator: "stale" }] });
+    let release!: () => void;
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    connector.discover = async () => {
+      connector.discoverCalls += 1;
+      started();
+      await gate;
+      return structuredClone(connector.sessions);
+    };
+    const { repo, deps } = setup({ connector });
+    await repo.write((tx) => tx.put("sources", { id: "source", pluginId: "conn.fake", name: "Fake", root: "/old/profile", parserVersion: "fake-1", diagnostic: null, lastSuccessAt: null }));
+    (repo as Repository).swapFrom = async (_path, fixup, afterValidated) => {
+      await afterValidated?.();
+      await repo.write(async (tx) => {
+        for (const project of await tx.all("projects")) await tx.delete("projects", project.id);
+        for (const session of await tx.all("sessions")) await tx.delete("sessions", session.id);
+        await fixup(tx);
+      });
+      return { safetyPath: "/safe.db" };
+    };
+    const core = await createCore(deps);
+    const sync = core.runSync();
+    await entered;
+    const restore = core.restoreSnapshot("selected.db");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await core.runSync()).toBeUndefined();
+    expect(connector.discoverCalls).toBe(1);
+    release();
+    await sync;
+    await restore;
+    expect(await repo.read((tx) => tx.all("sessions"))).toEqual([]);
+    expect(await repo.read((tx) => tx.all("projects"))).toEqual([]);
   });
 
   test("budget exhausted blocks card jobs", async () => {
@@ -314,5 +382,22 @@ describe("createCore", () => {
     const priced = await core.estimateImport();
     expect(priced.approxCost?.currency).toBe("USD");
     expect(priced.approxCost?.amount).toBeCloseTo(0.0003, 10);
+  });
+  test("getStatus counts messages and cards without loading them", async () => {
+    const { repo } = setup();
+    await repo.write(async (tx) => {
+      await tx.put("messages", message("m1", "s1", 0, "text"));
+      await tx.put("messages", message("m2", "s1", 1, "text"));
+    });
+    const loaded: string[] = [];
+    const counting: Repository = {
+      ...repo,
+      read: (fn) => repo.read((tx) => fn({ get: tx.get, count: tx.count, all: (store, where) => { loaded.push(store); return tx.all(store, where); } })),
+    };
+    const core = await createCore(setup({ repo: counting }).deps);
+    loaded.length = 0;
+    expect((await core.getStatus()).counts.messages).toBe(2);
+    expect(loaded).not.toContain("messages");
+    expect(loaded).not.toContain("cards");
   });
 });

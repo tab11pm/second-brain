@@ -1,8 +1,9 @@
 import { SbError, type CoreClient, type ProjectDto, type RecordDto, type SearchHit } from "@second-brain/plugin-sdk";
 import { z } from "zod";
+import type { McpToolName } from "./names";
 
-export const MCP_TOOLS = ["search", "get_record", "get_source_excerpt", "list_projects", "get_project", "get_status"] as const;
-export type McpToolName = (typeof MCP_TOOLS)[number];
+export { MCP_TOOLS } from "./names";
+export type { McpToolName } from "./names";
 
 export interface McpResult {
   schemaVersion: 1;

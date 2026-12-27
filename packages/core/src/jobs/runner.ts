@@ -5,6 +5,9 @@ import { startBlockedReason, transition } from "./machine";
 
 const LEASE_MS = 60_000;
 
+type JobType = JobRow["type"];
+const LANES: readonly JobType[] = ["import", "card"];
+
 export interface RunnerOptions {
   repo: Repository;
   now: () => Date;
@@ -18,27 +21,48 @@ export interface RunnerOptions {
 }
 
 export interface Runner {
-  tick(): Promise<void>;
+  // Without a type both lanes run and the call resolves when both are done.
+  tick(type?: JobType): Promise<void>;
   cancelRunning(): void;
+  quiesce(): Promise<void>;
+  resume(): void;
+}
+
+interface Lane {
+  inFlight: Promise<void> | null;
+  // Cancel writes of this lane, each chained behind the previous one.
+  cancelling: Promise<void>;
+}
+
+// Waits for every promise, then rethrows the first failure, so no lane is left running behind a failed one.
+async function settleAll(list: Promise<unknown>[]): Promise<void> {
+  const results = await Promise.allSettled(list);
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) throw failed.reason;
 }
 
 export function createRunner(o: RunnerOptions): Runner {
   const { repo } = o;
   const concurrency = o.concurrency ?? { import: 1, card: 1 };
-  const controllers = new Map<string, AbortController>();
-  let inFlight: Promise<void> | null = null;
-  let cancelling: Promise<void> = Promise.resolve();
+  const controllers = new Map<string, { type: JobType; controller: AbortController }>();
+  const lanes: Record<JobType, Lane> = {
+    import: { inFlight: null, cancelling: Promise.resolve() },
+    card: { inFlight: null, cancelling: Promise.resolve() },
+  };
+  let suspended = false;
 
-  async function run(): Promise<void> {
+  // One pass of one lane: its own leases and retries, then its own queued jobs within its concurrency limit.
+  async function run(type: JobType): Promise<void> {
+    const lane = lanes[type];
     // Expired leases and due retries. A job this runner is executing is never treated as expired.
     const now = o.now();
     const woken = await repo.write(async (tx) => {
       const out: JobRow[] = [];
-      for (const job of await tx.all("jobs", { state: "running" })) {
+      for (const job of await tx.all("jobs", { state: "running", type })) {
         const expired = job.leaseUntil === null || Date.parse(job.leaseUntil) < now.getTime();
         if (expired && !controllers.has(job.id)) out.push(transition(job, { type: "leaseExpired" }, now));
       }
-      for (const job of await tx.all("jobs", { state: "retry_wait" })) {
+      for (const job of await tx.all("jobs", { state: "retry_wait", type })) {
         const next = transition(job, { type: "wake" }, now);
         if (next.state !== job.state) out.push(next);
       }
@@ -46,22 +70,20 @@ export function createRunner(o: RunnerOptions): Runner {
       return out;
     });
     woken.forEach((job) => o.onChange(job.id));
+    if (suspended) return;
 
     const env = await o.env();
-    if (env.paused) return;
+    if (suspended || env.paused) return;
 
-    // Starts queued jobs in createdAt order, within the concurrency limits. Blocked jobs keep their attempts.
+    // Starts queued jobs of this lane in createdAt order. Blocked jobs keep their attempts.
     const { started, blocked } = await repo.write(async (tx) => {
-      const running = await tx.all("jobs", { state: "running" });
-      const count = { import: 0, card: 0 };
-      for (const job of running) count[job.type] += 1;
-      const queued = (await tx.all("jobs", { state: "queued" })).sort(
-        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-      );
+      let busy = (await tx.all("jobs", { state: "running", type })).length;
+      const queued = busy < concurrency[type] ? await tx.all("jobs", { state: "queued", type }) : [];
+      queued.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
       const started: JobRow[] = [];
       const blocked: JobRow[] = [];
       for (const job of queued) {
-        if (count[job.type] >= concurrency[job.type]) continue;
+        if (busy >= concurrency[type]) continue;
         const reason = startBlockedReason(job, env);
         if (reason) {
           if (job.blockedReason !== reason) {
@@ -73,7 +95,7 @@ export function createRunner(o: RunnerOptions): Runner {
         }
         const next = transition(job, { type: "start", leaseMs: LEASE_MS }, o.now());
         await tx.put("jobs", next);
-        count[job.type] += 1;
+        busy += 1;
         started.push(next);
       }
       return { started, blocked };
@@ -81,15 +103,25 @@ export function createRunner(o: RunnerOptions): Runner {
     blocked.forEach((job) => o.onChange(job.id));
     started.forEach((job) => o.onChange(job.id));
 
+    if (suspended) {
+      await repo.write(async (tx) => {
+        for (const job of started) {
+          const current = await tx.get("jobs", job.id);
+          if (current?.state === "running") await tx.put("jobs", transition(current, { type: "cancel" }, o.now()));
+        }
+      });
+      return;
+    }
+
     const runs = started.map((job) => {
       const controller = new AbortController();
-      controllers.set(job.id, controller);
-      return { job, result: (async () => o.handlers[job.type](job, controller.signal))() };
+      controllers.set(job.id, { type, controller });
+      return { job, result: (async () => o.handlers[type](job, controller.signal))() };
     });
     const results = await Promise.allSettled(runs.map((r) => r.result));
     runs.forEach((r) => controllers.delete(r.job.id));
-    // Waits for cancel writes so they land before the settle writes below.
-    await cancelling;
+    // Waits for this lane's cancel writes so they land before the settle writes below.
+    await lane.cancelling;
 
     // A job cancelled while it ran is already in its final state, so only running jobs are settled.
     const settled = await repo.write(async (tx) => {
@@ -111,31 +143,57 @@ export function createRunner(o: RunnerOptions): Runner {
     settled.forEach((job) => o.onChange(job.id));
   }
 
-  return {
-    tick() {
-      inFlight ??= run().finally(() => {
-        inFlight = null;
-      });
-      return inFlight;
-    },
-    cancelRunning() {
-      const ids = [...controllers.keys()];
-      for (const controller of controllers.values()) controller.abort();
-      if (ids.length === 0) return;
+  function cancelRunning(): void {
+    const ids: Record<JobType, string[]> = { import: [], card: [] };
+    for (const [id, { type, controller }] of controllers) {
+      ids[type].push(id);
+      controller.abort();
+    }
+    for (const type of LANES) {
+      if (ids[type].length === 0) continue;
+      const lane = lanes[type];
+      // Chained behind this lane's earlier cancel write, so a second cancel never releases the first one's settle.
       // Queued at once, so the writes keep their order ahead of the settle writes.
-      cancelling = repo
-        .write(async (tx) => {
-          const out: JobRow[] = [];
-          for (const id of ids) {
-            const current = await tx.get("jobs", id);
-            if (current?.state !== "running") continue;
-            const next = transition(current, { type: "cancel" }, o.now());
-            await tx.put("jobs", next);
-            out.push(next);
-          }
-          return out;
-        })
+      lane.cancelling = lane.cancelling
+        .catch(() => undefined)
+        .then(() =>
+          repo.write(async (tx) => {
+            const out: JobRow[] = [];
+            for (const id of ids[type]) {
+              const current = await tx.get("jobs", id);
+              if (current?.state !== "running") continue;
+              const next = transition(current, { type: "cancel" }, o.now());
+              await tx.put("jobs", next);
+              out.push(next);
+            }
+            return out;
+          }),
+        )
         .then((cancelled) => cancelled.forEach((job) => o.onChange(job.id)));
+    }
+  }
+
+  return {
+    tick(type) {
+      if (suspended) return Promise.resolve();
+      const flights = (type ? [type] : LANES).map((t) => {
+        const lane = lanes[t];
+        lane.inFlight ??= run(t).finally(() => {
+          lane.inFlight = null;
+        });
+        return lane.inFlight;
+      });
+      return settleAll(flights);
+    },
+    cancelRunning,
+    async quiesce() {
+      suspended = true;
+      cancelRunning();
+      await settleAll(LANES.flatMap((t) => (lanes[t].inFlight ? [lanes[t].inFlight!] : [])));
+      await settleAll(LANES.map((t) => lanes[t].cancelling));
+    },
+    resume() {
+      suspended = false;
     },
   };
 }

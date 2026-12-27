@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { CoreClient } from "./api";
 import type { PluginContext } from "./context";
 import type { PluginManifest } from "./manifest";
@@ -9,6 +9,7 @@ export interface DiscoveredSession {
   title: string | null;
   lastActivityAt: string | null;
   sizeBytes: number;
+  modifiedAt?: string;
   locator: string;
 }
 
@@ -22,7 +23,7 @@ export interface SourceMessage {
 }
 
 export interface SourceIssue {
-  kind: "unknown_format" | "incomplete_record" | "access_denied" | "truncated";
+  kind: "unknown_format" | "incomplete_record" | "oversized_record" | "access_denied" | "truncated";
   locator: string;
   detail: string;
 }
@@ -79,12 +80,15 @@ export interface LlmProviderCapability {
 export interface UiPageProps {
   core: CoreClient;
   pluginId: string;
+  open(target: { record: string } | { screen: "search" | "projects" | "status" | "model" }): void;
+  heading: ReactNode; // the page's h1 that takes route focus; a plugin with layout "panes" places it
 }
 
 // The route is always /p/<pluginId>.
 export interface UiPageCapability {
   navLabel: string;
   Component: ComponentType<UiPageProps>;
+  layout?: "page" | "panes"; // "page" by default: the app draws the h1 and the panel
 }
 
 export interface PluginModule {
