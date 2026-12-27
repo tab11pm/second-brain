@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Экран «Обзор»</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:radial-gradient(560px 300px at 82% -40px,rgba(104,92,230,.32),transparent) no-repeat,#0f1324;color:#f5f6ff;font:16px/1.6 "Golos Text","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:34px;line-height:1.2;margin:0 0 12px;text-wrap:balance}
+h2{font-size:22px;margin:52px 0 10px}
+p,li{max-width:68ch}
+li{margin:8px 0}
+a{color:#bdb6ff}
+img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #3b4475}
+figure{margin:20px 0}figcaption,.sub{color:#bcc2d7;font-size:14px;margin-top:8px}
+svg{display:block;width:100%;height:auto;margin:20px 0}
+svg text{fill:#f5f6ff;font:14px "Golos Text","Segoe UI",system-ui,sans-serif}
+svg .s{fill:#bcc2d7;font-size:12px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.check{background:#1e233d;border-radius:12px;padding:8px 24px 16px;margin-top:52px}
+.check h2{margin-top:16px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<h1>Экран «Обзор»</h1>
+<p class="sub">Экран перенесён в приложение. Снимки сделаны в демо, макет остался на <a href="https://claude.ai/artifact/H8Kqaw1eZ1vf1jgAPy59y7">холсте, экран 6</a>.</p>
+<h2>Что было не так</h2>
+<p>«Обзор» был похож на приборную панель машины: сколько всего, сколько в очереди. То же самое показывает «Обработка». О том, что внутри базы, он не говорил ничего.</p>
+<h2>Главная идея: утренняя газета</h2>
+<p>Поиск нужен, когда вы знаете, что ищете. «Обзор» нужен, когда вы вернулись к работе и хотите вспомнить, на чём остановились. Как газета: сверху главное, ниже новости по дням, сбоку сводка.</p>
+<svg viewBox="0 0 700 106" role="img" aria-label="Сверху вопрос о замене решения, затем лента записей, сбоку сводка">
+<rect x="2" y="14" width="205" height="78" rx="12" fill="#34356a" stroke="#3b4475"/><text x="18" y="46">Требует ответа</text><text class="s" x="18" y="70">решение изменилось?</text><path d="M212 53h30m-7-6l7 6-7 6" fill="none" stroke="#57e3c9" stroke-width="2"/><rect x="247" y="14" width="205" height="78" rx="12" fill="#1e233d" stroke="#3b4475"/><text x="263" y="46">Лента по дням</text><text class="s" x="263" y="70">решения и исправления</text><path d="M457 53h30m-7-6l7 6-7 6" fill="none" stroke="#57e3c9" stroke-width="2"/><rect x="492" y="14" width="205" height="78" rx="12" fill="#1e233d" stroke="#3b4475"/><text x="508" y="46">Сводка сбоку</text><text class="s" x="508" y="70">проекты, база, источники</text>
+</svg>
+<figure><img src="app-overview.webp" alt="Экран «Обзор» в приложении"><figcaption>Щелчок по записи открывает карточку в «Поиске», где видно и цитату.</figcaption></figure>
+<figure><img src="overview-empty.webp" alt="«Обзор» без карточек"><figcaption>Пока модель не подключена, карточек нет. Экран объясняет, почему он пуст, и ведёт к модели.</figcaption></figure>
+<h2>Что добавлено внутри</h2>
+<p>«Обзор» работает как плагин: он гость и видит только то, что ядро показывает ему через окошко. В окошке появились список последних записей и переход на другие экраны. Ими смогут пользоваться и сторонние плагины.</p>
+<h2>Почему стояло чтение сессий</h2>
+<p>Представьте одну кассу в магазине. Чтение сессий и карточки стояли в одной очереди, и пока модель думала над карточкой, сессии ждали. Теперь касс две.</p>
+<svg viewBox="0 0 700 190" role="img" aria-label="Раньше чтение ждало карточку, теперь идёт отдельно">
+<text class="s" x="2" y="14">Раньше</text><text x="2" y="42">Чтение</text><rect x="110" y="22" width="50" height="30" rx="8" fill="#574db8"/><rect x="400" y="22" width="50" height="30" rx="8" fill="#574db8"/><text x="2" y="78">Карточки</text><rect x="110" y="58" width="280" height="30" rx="8" fill="#1f6f69"/><rect x="400" y="58" width="290" height="30" rx="8" fill="#1f6f69"/>
+<text class="s" x="2" y="112">Теперь</text><text x="2" y="140">Чтение</text><rect x="110" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="174" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="238" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="302" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="366" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="430" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="494" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="558" y="120" width="50" height="30" rx="8" fill="#574db8"/><rect x="622" y="120" width="50" height="30" rx="8" fill="#574db8"/><text x="2" y="176">Карточки</text><rect x="110" y="156" width="280" height="30" rx="8" fill="#1f6f69"/><rect x="400" y="156" width="290" height="30" rx="8" fill="#1f6f69"/>
+</svg>
+<p>Вторая причина похожа на человека, который на каждое слово собеседника перечитывает всю книгу. Без модели ядро сообщало окну о каждой из 24 тысяч карточек, и окно каждый раз заново запрашивало весь список заданий, 7,8 МБ. Теперь окно обновляется не чаще раза в секунду.</p>
+<figure><img src="app-processing.webp" alt="Экран «Обработка» с новой таблицей и ошибками по причинам"><figcaption>«Обработка»: вместо трёх карточек и повторов одной ошибки строка на каждую причину и таблица по этапам внизу. Данные на снимке искусственные.</figcaption></figure>
+<section class="check">
+<h2>Проверьте эти решения</h2>
+<p>Их принял я, вы о них не просили.</p>
+<ol>
+<li><b>Главное здесь знания, а не счётчики.</b> Счётчики остались сбоку, потому что их требует спецификация (UIX-04).</li>
+<li><b>Замену решения можно подтвердить прямо отсюда.</b> Старое решение скрывается из обычного поиска ещё до ответа, это сделано давно. Ответить «нет, это ошибка» пока нельзя, такой команды в ядре нет.</li>
+<li><b>В записи показаны не больше двух строк</b> на карточку, остальное внутри.</li>
+<li><b>По умолчанию период 3 месяца.</b></li>
+<li><b>Очередь занимает одну строку</b> со ссылкой на «Обработку».</li>
+<li><b>Заменённые решения остаются в ленте</b> с пометкой «Заменено».</li>
+<li><b>Под проектом число сессий,</b> а не карточек, как в макете: числа карточек по проектам ядро не отдаёт.</li>
+<li><b>Приложение по-прежнему открывается на «Поиске»,</b> а «Обзор» остаётся плагином, который можно выключить.</li>
+</ol>
+</section>
+</main>
+</body>
+</html>
