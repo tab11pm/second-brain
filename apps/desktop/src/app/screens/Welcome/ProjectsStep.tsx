@@ -1,35 +1,43 @@
 import { useId } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
-import { Checkbox, Label } from "@second-brain/ui";
+import { Checkbox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@second-brain/ui";
 import { formatActivity, sourceNames } from "../../format";
 import { ru } from "../../i18n/ru";
 import type { Draft } from "../../project-draft";
 import { ScreenState } from "../../state/ScreenState";
+import { ProjectPeriod } from "../shared/ProjectPeriod";
+import type { Preset } from "./wizard";
 
 export function ProjectsStep({
   query,
   sources,
   draftOf,
   setDraft,
+  presetOf,
+  choosePreset,
 }: {
   query: UseQueryResult<ProjectDto[]>;
   sources: SourceDto[];
   draftOf: (p: ProjectDto) => Draft;
   setDraft: (p: ProjectDto, patch: Partial<Draft>) => void;
+  presetOf: (p: ProjectDto) => Preset;
+  choosePreset: (p: ProjectDto, preset: Preset) => void;
 }) {
   return (
-    <div className="space-y-4">
-      <p>{ru["projects.hint"]}</p>
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">{ru["projects.hint"]}</p>
       <ScreenState query={query} empty={{ when: query.data?.length === 0, kind: "no_data" }}>
-        <ul className="space-y-3">
+        <ul className="panel divide-y divide-border rounded-[18px]">
           {query.data?.map((p) => (
             <ProjectRow
               key={p.id}
               project={p}
               sourceName={sourceNames(p, sources)}
-              selected={draftOf(p).selected}
-              onChange={(selected) => setDraft(p, { selected })}
+              draft={draftOf(p)}
+              preset={presetOf(p)}
+              onDraft={(patch) => setDraft(p, patch)}
+              onPreset={(preset) => choosePreset(p, preset)}
             />
           ))}
         </ul>
@@ -41,38 +49,61 @@ export function ProjectsStep({
 function ProjectRow({
   project,
   sourceName,
-  selected,
-  onChange,
+  draft,
+  preset,
+  onDraft,
+  onPreset,
 }: {
   project: ProjectDto;
   sourceName: string;
-  selected: boolean;
-  onChange: (selected: boolean) => void;
+  draft: Draft;
+  preset: Preset;
+  onDraft: (patch: Partial<Draft>) => void;
+  onPreset: (preset: Preset) => void;
 }) {
   const id = useId();
+  const name = project.displayName;
   return (
-    <li className="flex gap-3 rounded-md border p-4">
-      <Checkbox
-        id={id}
-        checked={selected}
-        onCheckedChange={(v) => onChange(v === true)}
-        aria-describedby={`${id}-info`}
-        className="mt-0.5"
-      />
-      <div className="space-y-1">
-        <Label htmlFor={id}>{project.displayName}</Label>
-        <p id={`${id}-info`} className="text-sm text-muted-foreground">
-          {project.canonicalPath ?? ru["project.noPath"]}
-        </p>
-        {project.recommendation && (
-          <p className="text-sm">
-            {ru["project.recent"]} {formatActivity(project)}
-          </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          {ru["project.sources"]} {sourceName}
-        </p>
+    <li className="space-y-3 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Checkbox
+          id={id}
+          aria-label={name}
+          aria-describedby={`${id}-info`}
+          checked={draft.selected}
+          onCheckedChange={(v) => onDraft({ selected: v === true })}
+          className="shrink-0"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{name}</p>
+          <div id={`${id}-info`} className="space-y-0.5">
+            <p className="font-mono text-xs text-muted-foreground">{project.canonicalPath ?? ru["project.noPath"]}</p>
+            {project.recommendation && (
+              <p className="text-xs">
+                {ru["project.recent"]} {formatActivity(project)}
+              </p>
+            )}
+          </div>
+        </div>
+        <p className="w-44 shrink-0 whitespace-nowrap text-sm">{sourceName}</p>
+        <Select value={preset} disabled={!draft.selected} onValueChange={(v) => onPreset(v as Preset)}>
+          <SelectTrigger aria-label={ru["welcome.periodFor"]!.replace("{name}", name)} className="w-52 shrink-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{ru["period.all"]}</SelectItem>
+            <SelectItem value="month">{ru["welcome.preset.month"]}</SelectItem>
+            <SelectItem value="quarter">{ru["welcome.preset.quarter"]}</SelectItem>
+            <SelectItem value="custom">{ru["welcome.preset.custom"]}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
+      {/* The row already names the project; the fieldset legend stays for screen readers only. */}
+      {draft.selected && preset === "custom" && (
+        <div className="[&_legend]:sr-only">
+          <ProjectPeriod project={project} draft={draft} onChange={onDraft} />
+        </div>
+      )}
     </li>
   );
 }

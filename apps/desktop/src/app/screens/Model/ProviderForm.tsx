@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProviderSettingsDto, ProviderSettingsInput } from "@second-brain/plugin-sdk";
 import {
@@ -15,13 +15,13 @@ import {
   Badge,
   Button,
   Input,
-  Label,
 } from "@second-brain/ui";
 import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
+import { SettingRow } from "../Settings/SettingRow";
 
 const WARNING_KEY = "sb-cloud-warning-accepted";
 const DEMO_BASE_URL = "https://demo.invalid/v1";
@@ -113,7 +113,20 @@ function ProviderFields({
   const [apiKey, setApiKey] = useState("");
   const [warningOpen, setWarningOpen] = useState(false);
 
+  // Both prices and the currency, or none of them: a half-filled tariff would show a wrong cost.
+  const tariffIncomplete =
+    (form.inputPrice !== "" || form.outputPrice !== "") &&
+    (form.inputPrice === "" || form.outputPrice === "" || form.currency.trim() === "");
+  const tariffSet = form.inputPrice !== "" || form.outputPrice !== "";
+  // Open from the start when a tariff is saved; it opens by itself once a value appears, and never closes by itself.
+  const [advancedStartsOpen] = useState(tariffSet);
+  const advanced = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (tariffSet && advanced.current) advanced.current.open = true;
+  }, [tariffSet]);
+
   const save = useMutation({
+    meta: { sound: 'done' },
     mutationFn: (input: ProviderSettingsInput) => core.saveProviderSettings(input),
     onSuccess: () => {
       setApiKey("");
@@ -127,11 +140,6 @@ function ProviderFields({
     const value = e.target.value;
     setForm((f) => ({ ...f, [key]: value }));
   };
-
-  // Both prices and the currency, or none of them: a half-filled tariff would show a wrong cost.
-  const tariffIncomplete =
-    (form.inputPrice !== "" || form.outputPrice !== "") &&
-    (form.inputPrice === "" || form.outputPrice === "" || form.currency.trim() === "");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -147,17 +155,12 @@ function ProviderFields({
 
   return (
     <>
-      <form onSubmit={submit} noValidate className="max-w-xl space-y-5 rounded-md border bg-card p-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <Label htmlFor={`${id}-baseUrl`}>{ru["provider.baseUrl"]}</Label>
-            {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
-          </div>
-          <Input id={`${id}-baseUrl`} value={form.baseUrl} onChange={field("baseUrl")} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-key`}>{ru["provider.key"]}</Label>
+      <form onSubmit={submit} noValidate className="space-y-0">
+        <SettingRow
+          label={ru["provider.key"]}
+          htmlFor={`${id}-key`}
+          hint={settings.hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}
+        >
           <Input
             id={`${id}-key`}
             type="password"
@@ -166,28 +169,24 @@ function ProviderFields({
             aria-describedby={settings.keyStorage === "memory" ? `${id}-key-note` : undefined}
             onChange={(e) => setApiKey(e.target.value)}
           />
-          <p className="text-sm">{settings.hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}</p>
           {settings.keyStorage === "memory" && (
             <Alert>
               <AlertDescription id={`${id}-key-note`}>{ru["provider.key.memoryOnly"]}</AlertDescription>
             </Alert>
           )}
-        </div>
+        </SettingRow>
 
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-model`}>{ru["provider.model"]}</Label>
+        <SettingRow
+          label={ru["provider.baseUrl"]}
+          htmlFor={`${id}-baseUrl`}
+          hint={simulator !== null ? <Badge>{ru["provider.demoBadge"]}</Badge> : undefined}
+        >
+          <Input id={`${id}-baseUrl`} value={form.baseUrl} onChange={field("baseUrl")} />
+        </SettingRow>
+
+        <SettingRow label={ru["provider.model"]} htmlFor={`${id}-model`}>
           <Input id={`${id}-model`} value={form.model} onChange={field("model")} />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <NumberField id={`${id}-timeout`} label={ru["provider.timeout"]} value={form.timeoutMs} onChange={field("timeoutMs")} />
-          <NumberField
-            id={`${id}-maxInput`}
-            label={ru["provider.maxInput"]}
-            value={form.maxInputChars}
-            onChange={field("maxInputChars")}
-          />
-        </div>
+        </SettingRow>
 
         <NumberField
           id={`${id}-tokenLimit`}
@@ -197,24 +196,30 @@ function ProviderFields({
           onChange={field("tokenLimit")}
         />
 
-        <fieldset className="space-y-3 rounded-md border p-4">
-          <legend className="px-1 text-sm font-medium">{ru["provider.tariff.title"]}</legend>
-          <p className="text-sm text-muted-foreground">{ru["provider.tariff.hint"]}</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField id={`${id}-in`} label={ru["provider.tariff.input"]} value={form.inputPrice} onChange={field("inputPrice")} />
-            <NumberField id={`${id}-out`} label={ru["provider.tariff.output"]} value={form.outputPrice} onChange={field("outputPrice")} />
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-currency`}>{ru["provider.tariff.currency"]}</Label>
-              <Input id={`${id}-currency`} value={form.currency} onChange={field("currency")} />
-            </div>
+        <details ref={advanced} open={advancedStartsOpen} className="border-t border-border py-5">
+          <summary className="cursor-pointer text-sm font-semibold">{ru["provider.advanced"]}</summary>
+          <div className="pt-1">
+            <NumberField id={`${id}-timeout`} label={ru["provider.timeout"]} value={form.timeoutMs} onChange={field("timeoutMs")} />
+            <NumberField id={`${id}-maxInput`} label={ru["provider.maxInput"]} value={form.maxInputChars} onChange={field("maxInputChars")} />
+            <fieldset className="border-t border-border pt-5">
+              <legend className="text-sm font-semibold">{ru["provider.tariff.title"]}</legend>
+              <p className="mt-1 text-xs text-muted-foreground">{ru["provider.tariff.hint"]}</p>
+              <NumberField id={`${id}-in`} label={ru["provider.tariff.input"]} value={form.inputPrice} onChange={field("inputPrice")} />
+              <NumberField id={`${id}-out`} label={ru["provider.tariff.output"]} value={form.outputPrice} onChange={field("outputPrice")} />
+              <SettingRow label={ru["provider.tariff.currency"]} htmlFor={`${id}-currency`}>
+                <Input id={`${id}-currency`} value={form.currency} onChange={field("currency")} />
+              </SettingRow>
+              {tariffIncomplete && <p role="alert" className="pt-2 text-sm">{ru["provider.tariff.incomplete"]}</p>}
+            </fieldset>
           </div>
-          {tariffIncomplete && <p role="alert">{ru["provider.tariff.incomplete"]}</p>}
-        </fieldset>
+        </details>
 
-        {save.isError && <p role="alert">{errorText(save.error)}</p>}
-        <Button type="submit" disabled={save.isPending || tariffIncomplete}>
-          {save.isPending ? ru["provider.saving"] : submitLabel}
-        </Button>
+        {save.isError && <p role="alert" className="pb-3 text-sm">{errorText(save.error)}</p>}
+        <div className="flex justify-end pt-2">
+          <Button type="submit" disabled={save.isPending || tariffIncomplete} loading={save.isPending}>
+            {save.isPending ? ru["provider.saving"] : submitLabel}
+          </Button>
+        </div>
       </form>
 
       <AlertDialog open={warningOpen} onOpenChange={setWarningOpen}>
@@ -249,8 +254,7 @@ function NumberField({
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <SettingRow label={label} htmlFor={id} hint={hint && <span id={`${id}-hint`}>{hint}</span>}>
       <Input
         id={id}
         type="number"
@@ -259,11 +263,6 @@ function NumberField({
         onChange={onChange}
         aria-describedby={hint ? `${id}-hint` : undefined}
       />
-      {hint && (
-        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {hint}
-        </p>
-      )}
-    </div>
+    </SettingRow>
   );
 }

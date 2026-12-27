@@ -8,6 +8,7 @@ import type {
   PluginModule,
 } from "@second-brain/plugin-sdk";
 import { Routes } from "react-router";
+import { HOST_API_VERSION } from "@second-brain/plugin-sdk";
 import { appRouteElements } from "../../routes";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Plugins } from "./Plugins";
@@ -92,7 +93,7 @@ describe("plugins screen", () => {
     await openInstallFromFolder();
     fireEvent.click(await screen.findByRole("button", { name: "Пример: несовместимый" }));
     expect(await screen.findByText(/Несовместим: плагин требует API \^2\.0\.0/)).toBeTruthy();
-    expect(screen.getByText(/хост поддерживает API 1\.0\.0/)).toBeTruthy();
+    expect(screen.getByText(`хост поддерживает API ${HOST_API_VERSION}`, { exact: false })).toBeTruthy();
     expect((screen.getByRole("button", { name: "Установить" }) as HTMLButtonElement).disabled).toBe(true);
     expect(installPlugin).not.toHaveBeenCalled();
   });
@@ -107,13 +108,34 @@ describe("plugins screen", () => {
     await openInstallFromFolder();
     fireEvent.click(await screen.findByRole("button", { name: "Пример: JSON-сессии" }));
 
-    const warning = await screen.findByText(TRUST);
+    // The same sentence is also the page lead, so the check stays inside the dialog.
+    const warning = within(await screen.findByRole("dialog")).getByText(TRUST);
     const confirm = screen.getByRole("button", { name: "Установить" });
     expect(warning.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(installPlugin).not.toHaveBeenCalled();
 
     fireEvent.click(confirm);
     await waitFor(() => expect(installPlugin).toHaveBeenCalledWith("example.json-sessions"));
+  });
+
+  it("native folder install inspects first and installs only after explicit trust", async () => {
+    const inspectionId = "safe-one-time-token";
+    const inspectPluginFolder = vi.fn(async () => ({
+      ok: true as const,
+      inspectionId,
+      manifest: { id: "sample.connector", name: "Sample connector", version: "1.0.0", description: "Fixture sessions" },
+      compatibility: "compatible" as const,
+      issues: [],
+    }));
+    const installPlugin = vi.fn(async () => ({ ok: true as const, result: { id: "sample.connector", name: "Sample connector", version: "1.0.0" } }));
+    const shell = { core: { call: async () => ({ ok: true as const, value: null }), onEvent: () => () => {}, onHostState: () => () => {}, restartHost: async () => {} }, shell: { getCloseAction: async () => null, setCloseAction: async () => {}, inspectPluginFolder, installPlugin } };
+    renderWithApp(<Plugins />, { simulator: null, shell: shell as never });
+    fireEvent.click(await screen.findByRole("button", { name: "Установить из папки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Выбрать папку плагина" }));
+    await screen.findByRole("heading", { name: "Sample connector" });
+    expect(installPlugin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Установить и доверять" }));
+    await waitFor(() => expect(installPlugin).toHaveBeenCalledWith(inspectionId));
   });
 
   it("disabling dashboard removes nav item, search still works", async () => {

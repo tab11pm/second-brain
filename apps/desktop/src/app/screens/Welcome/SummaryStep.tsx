@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ImportEstimate, ProjectDto } from "@second-brain/plugin-sdk";
-import { Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
+import { formatSize } from "../../format";
 import { ru } from "../../i18n/ru";
 import type { Draft } from "../../project-draft";
 import { qk } from "../../queries";
@@ -16,24 +16,16 @@ function costText(e: ImportEstimate): string {
   return approx(`${amount} ${e.approxCost.currency}`);
 }
 
-export function SummaryStep({
-  projects,
-  draftOf,
-  starting,
-  onStart,
-}: {
-  projects: ProjectDto[];
-  draftOf: (p: ProjectDto) => Draft;
-  starting: boolean;
-  onStart: () => void;
-}) {
+// The import summary shown before the confirmed start: the estimate is read after the selection is saved.
+export function SummaryStep({ projects, draftOf }: { projects: ProjectDto[]; draftOf: (p: ProjectDto) => Draft }) {
   const core = useCore();
-  // Refetched on every visit: the estimate must match the selection saved on leaving the period step.
+  // Refetched on every visit: the estimate must match the selection saved on leaving the first step.
   const estimate = useQuery({ queryKey: qk.estimate, queryFn: () => core.estimateImport() });
-  const none = projects.length === 0;
+  const size = projects.reduce((sum, p) => sum + (p.recommendation?.sizeBytes ?? 0), 0);
 
   return (
-    <div className="space-y-6">
+    <section className="space-y-4">
+      <h2 className="text-[15px] font-bold">{ru["welcome.summary"]}</h2>
       <p>{ru["summary.intro"]}</p>
       <ScreenState query={estimate}>
         {estimate.data && (
@@ -46,6 +38,12 @@ export function SummaryStep({
             <dd>{approx(estimate.data.approxTokens.toLocaleString("ru-RU"))}</dd>
             <dt className="font-medium">{ru["summary.cost"]}</dt>
             <dd>{costText(estimate.data)}</dd>
+            {size > 0 && (
+              <>
+                <dt className="font-medium">{ru["welcome.size"]}</dt>
+                <dd>{formatSize(size)}</dd>
+              </>
+            )}
           </dl>
         )}
       </ScreenState>
@@ -66,13 +64,6 @@ export function SummaryStep({
           })}
         </ul>
       </div>
-
-      {none && <p role="status">{ru["summary.needProject"]}</p>}
-      <div>
-        <Button disabled={none || starting} onClick={onStart}>
-          {ru["summary.start"]}
-        </Button>
-      </div>
-    </div>
+    </section>
   );
 }

@@ -137,4 +137,27 @@ describe("model screen", () => {
     const base = (await screen.findByLabelText("Базовый URL")) as HTMLInputElement;
     expect(base.value).toBe("https://demo.invalid/v1");
   });
+
+  it("timeout and tariff details open by themselves on a tariff validation error", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => SETTINGS, getUsage: async () => USAGE }),
+    });
+    const details = (await screen.findByText("Таймаут, размер запроса и тариф")).closest("details")!;
+    expect(details.open).toBe(false);
+    // One price without the other is a validation error, so the details open.
+    fireEvent.change(screen.getByLabelText("Цена за 1 млн входных токенов"), { target: { value: "1" } });
+    expect(details.open).toBe(true);
+    expect(screen.getByText("Для тарифа укажите обе цены и валюту или оставьте все поля пустыми.")).toBeTruthy();
+  });
+
+  it("details open from the start when a tariff is saved", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, tariff: { inputPer1M: 1, outputPer1M: 2, currency: "USD" } }),
+        getUsage: async () => USAGE,
+      }),
+    });
+    const details = (await screen.findByText("Таймаут, размер запроса и тариф")).closest("details")!;
+    expect(details.open).toBe(true);
+  });
 });

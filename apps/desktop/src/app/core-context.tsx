@@ -15,6 +15,8 @@ export interface AppBoot {
   uiPlugins: PluginModule[];
   mcp: McpBoot | null;
   shell: SbBridge | null;
+  // Problems found while booting (e.g. a plugin UI that failed to load); the shell shows them under the title bar.
+  notices?: string[];
 }
 
 interface CoreContextValue {
@@ -23,6 +25,7 @@ interface CoreContextValue {
   uiPlugins: PluginModule[];
   mcp: McpBoot | null;
   shell: SbBridge | null;
+  notices: string[];
 }
 
 const CoreContext = createContext<CoreContextValue | null>(null);
@@ -37,18 +40,63 @@ const STALE: Record<CoreEvent["type"], (readonly unknown[])[]> = {
   "import.completed": [qk.sources, qk.projects, qk.status],
 };
 
+const REFRESH_WINDOW_MS = 1000;
+
+// Coalesces refreshes per query key: the first event refreshes at once, the events of the next window
+// are merged into one refresh at its end, and so on while events keep coming. The last event is never dropped.
+function createRefresher(client: QueryClient) {
+  const windows = new Map<string, { pending: boolean; timer: ReturnType<typeof setTimeout> | undefined }>();
+  const refresh = (queryKey: readonly unknown[]) => void client.invalidateQueries({ queryKey });
+  const request = (queryKey: readonly unknown[]) => {
+    const id = JSON.stringify(queryKey);
+    const open = windows.get(id);
+    if (open) {
+      open.pending = true;
+      return;
+    }
+    refresh(queryKey);
+    const window: { pending: boolean; timer: ReturnType<typeof setTimeout> | undefined } = { pending: false, timer: undefined };
+    const close = () => {
+      if (!window.pending) {
+        windows.delete(id);
+        return;
+      }
+      window.pending = false;
+      refresh(queryKey);
+      window.timer = setTimeout(close, REFRESH_WINDOW_MS);
+    };
+    window.timer = setTimeout(close, REFRESH_WINDOW_MS);
+    windows.set(id, window);
+  };
+  const dispose = () => {
+    for (const window of windows.values()) clearTimeout(window.timer);
+    windows.clear();
+  };
+  return { request, dispose };
+}
+
 export function CoreProvider({ boot, children }: { boot: AppBoot; children: ReactNode }) {
   const client: QueryClient = useQueryClient();
   const { core } = boot;
-  useEffect(
-    () =>
-      core.subscribe((e) => {
-        for (const queryKey of STALE[e.type]) void client.invalidateQueries({ queryKey });
-      }),
-    [core, client],
-  );
+  useEffect(() => {
+    const refresher = createRefresher(client);
+    const unsubscribe = core.subscribe((e) => {
+      for (const queryKey of STALE[e.type]) refresher.request(queryKey);
+    });
+    return () => {
+      unsubscribe();
+      refresher.dispose();
+    };
+  }, [core, client]);
   const value = useMemo(
-    () => ({ core, simulator: boot.simulator, uiPlugins: boot.uiPlugins, mcp: boot.mcp, shell: boot.shell }),
+    () => ({
+      core,
+      simulator: boot.simulator,
+      uiPlugins: boot.uiPlugins,
+      mcp: boot.mcp,
+      shell: boot.shell,
+      notices: boot.notices ?? [],
+    }),
     [boot],
   );
   return <CoreContext.Provider value={value}>{children}</CoreContext.Provider>;
@@ -78,4 +126,8 @@ export function useShell(): SbBridge | null {
 
 export function useUiPlugins(): PluginModule[] {
   return useCoreContext().uiPlugins;
+}
+
+export function useNotices(): string[] {
+  return useCoreContext().notices;
 }

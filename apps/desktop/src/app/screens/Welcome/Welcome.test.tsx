@@ -1,23 +1,20 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Routes } from "react-router";
 import type { CoreClient, ProjectDto, ProviderSettingsDto, SourceDto } from "@second-brain/plugin-sdk";
 import { appRouteElements } from "../../routes";
 import { bootTestDemo } from "../../../demo/test-core";
+import { ru } from "../../i18n/ru";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-const STEP = {
-  projects: "Проекты",
-  period: "Период и исключения",
-  model: "Модель",
-  summary: "Сводка",
-};
+const HEADING = { projects: "Какие проекты запомнить?", model: "Составлять карточки?" };
 
 const app = (core: CoreClient) =>
   renderWithApp(<Routes>{appRouteElements}</Routes>, { core, onboarded: false, route: "/welcome" });
@@ -28,6 +25,7 @@ function wizardCore(o: Partial<CoreClient> = {}): CoreClient {
     updateProjectSelection: async () => {},
     runSync: async () => {},
     estimateImport: async () => ({ sessions: 1, messages: 4, approxTokens: 900, approxCost: null }),
+    getProviderSettings: async () => SETTINGS,
     ...o,
   });
 }
@@ -46,6 +44,17 @@ const project = (id: string, o: Partial<ProjectDto> = {}): ProjectDto => ({
   ...o,
 });
 
+const session = (o: Partial<ProjectDto["sessions"][number]> = {}): ProjectDto["sessions"][number] => ({
+  id: "s1",
+  externalId: "ext-1",
+  title: "Сессия про поиск",
+  lastActivityAt: null,
+  sourceId: "claude-code-src",
+  missing: false,
+  issue: null,
+  ...o,
+});
+
 const source = (diagnostic: SourceDto["diagnostic"]): SourceDto => ({
   id: "claude-code-src",
   pluginId: "claude-code",
@@ -57,6 +66,8 @@ const source = (diagnostic: SourceDto["diagnostic"]): SourceDto => ({
   issues: [],
   lastSuccessAt: null,
 });
+
+const OK = { status: "ok", message: "", expected: "" } as const;
 
 const SETTINGS: ProviderSettingsDto = {
   pluginId: "openai-compatible",
@@ -71,103 +82,217 @@ const SETTINGS: ProviderSettingsDto = {
   configured: false,
 };
 
-// Clicks «Далее» and waits for the next step's heading.
-async function next(heading: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Далее" }));
-  await screen.findByRole("heading", { level: 2, name: heading });
+// Clicks «Дальше» once the choice is in, and waits for the model step's heading.
+async function toModelStep() {
+  const next = await screen.findByRole("button", { name: "Дальше" });
+  await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(next);
+  await screen.findByRole("heading", { level: 1, name: HEADING.model });
 }
 
-async function skipModel() {
-  fireEvent.click(await screen.findByRole("button", { name: "Продолжить без модели" }));
-  await screen.findByRole("heading", { level: 2, name: STEP.summary });
+// Checks a project row by its name (the checkbox's accessible name).
+async function check(name: string) {
+  fireEvent.click(await screen.findByRole("checkbox", { name }));
 }
 
 describe("first-run wizard", () => {
-  it("no project preselected", async () => {
+  it("nothing selected by default and Дальше waits for a choice", async () => {
     app(wizardCore({ listProjects: async () => [project("a"), project("b")] }));
-    await next(STEP.projects);
-    const boxes = await screen.findAllByRole("checkbox");
-    expect(boxes.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    const a = await screen.findByRole("checkbox", { name: "Проект a" });
+    expect(a.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("checkbox", { name: "Проект b" }).getAttribute("aria-checked")).toBe("false");
+    expect((screen.getByRole("button", { name: "Дальше" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Отметьте хотя бы один проект");
   });
 
-  it("start button disabled until a project is selected", async () => {
-    app(wizardCore({ listProjects: async () => [project("a")] }));
-    await next(STEP.projects);
-    await next(STEP.period);
-    await next(STEP.model);
-    await skipModel();
-    const start = await screen.findByRole("button", { name: "Начать импорт" });
-    expect((start as HTMLButtonElement).disabled).toBe(true);
+  it("the h1 takes focus again when the step changes", async () => {
+    app(wizardCore({ listProjects: async () => [project("a", { selected: true })] }));
+    await screen.findByRole("heading", { level: 1, name: HEADING.projects });
+    await toModelStep();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: HEADING.model }));
+  });
 
-    for (const heading of [STEP.model, STEP.period, STEP.projects]) {
-      fireEvent.click(screen.getByRole("button", { name: "Назад" }));
-      await screen.findByRole("heading", { level: 2, name: heading });
-    }
-    fireEvent.click((await screen.findAllByRole("checkbox"))[0]!);
-    await next(STEP.period);
-    await next(STEP.model);
-    await skipModel();
-    const enabled = await screen.findByRole("button", { name: "Начать импорт" });
-    expect((enabled as HTMLButtonElement).disabled).toBe(false);
+  it("the h1 is shown and focused while discovery is loading", async () => {
+    app(wizardCore({ listProjects: () => new Promise<ProjectDto[]>(() => {}) }));
+    const title = await screen.findByRole("heading", { level: 1, name: HEADING.projects });
+    expect(title.getAttribute("tabindex")).toBe("-1");
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.getByRole("status").textContent).toContain(ru["state.loading"]);
+  });
+
+  it("names the sources from listSources in the lead", async () => {
+    const codex = { ...source(OK), id: "codex-src", pluginId: "codex", name: "Codex" };
+    app(wizardCore({ listProjects: async () => [project("a")], listSources: async () => [source(OK), codex] }));
+    expect(await screen.findByText(/Мы нашли историю Claude Code и Codex на этом компьютере/)).toBeTruthy();
   });
 
   it("nothing imported before confirmation", async () => {
     const { boot, repo } = await bootTestDemo();
     app(boot.core);
-    await next(STEP.projects);
+    await screen.findByRole("heading", { level: 1, name: HEADING.projects });
     fireEvent.click((await screen.findAllByRole("checkbox"))[0]!);
-    await next(STEP.period);
-    await next(STEP.model);
-    // Leaving the period step saved the selection; still nothing was read or queued.
+    await toModelStep();
+    // Leaving the first step saved the selection; still nothing was read or queued.
     const dump = await repo.dump();
     expect(dump.projects.some((p) => p.selected)).toBe(true);
     expect(dump.messages).toEqual([]);
     expect(dump.jobs).toEqual([]);
   });
 
-  it("missing source shows manual path and expected description", async () => {
+  it("selection is saved before the estimate is read", async () => {
+    const order: string[] = [];
     app(
       wizardCore({
+        listProjects: async () => [project("a")],
+        updateProjectSelection: async (id) => {
+          order.push(`save:${id}`);
+        },
+        estimateImport: async () => {
+          order.push("estimate");
+          return { sessions: 1, messages: 4, approxTokens: 900, approxCost: null };
+        },
+      }),
+    );
+    await check("Проект a");
+    await toModelStep();
+    expect(order).toEqual(["save:a", "estimate"]);
+  });
+
+  it("back keeps the choices", async () => {
+    app(wizardCore({ listProjects: async () => [project("a")] }));
+    await check("Проект a");
+    await toModelStep();
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    await screen.findByRole("heading", { level: 1, name: HEADING.projects });
+    expect(screen.getByRole("checkbox", { name: "Проект a" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a failed save is shown as an alert and keeps the first step", async () => {
+    app(
+      wizardCore({
+        listProjects: async () => [project("a")],
+        updateProjectSelection: async () => {
+          throw new Error("disk full");
+        },
+      }),
+    );
+    await check("Проект a");
+    fireEvent.click(screen.getByRole("button", { name: "Дальше" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: HEADING.projects })).toBeTruthy();
+  });
+
+  it("unknown cost shown as неизвестно", async () => {
+    app(wizardCore({ listProjects: async () => [project("a", { selected: true })] }));
+    await toModelStep();
+    expect(await screen.findByText(/неизвестно/)).toBeTruthy();
+  });
+
+  it("discovery runs once; start import runs sync, marks onboarded and opens status", async () => {
+    const runSync = vi.fn(async () => {});
+    app(wizardCore({ listProjects: async () => [project("a", { selected: true })], runSync }));
+    await toModelStep();
+    // One discovery on mount, nothing read since.
+    expect(runSync).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Начать импорт" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Обработка" })).toBeTruthy();
+    expect(runSync).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem("sb-onboarded")).toBe("1");
+  });
+
+  it("choosing a model without a saved provider blocks the import until it is saved", async () => {
+    app(wizardCore({ listProjects: async () => [project("a", { selected: true })] }));
+    await toModelStep();
+    fireEvent.click(await screen.findByRole("radio", { name: /^Подключить модель/ }));
+    expect(((await screen.findByLabelText("API-ключ")) as HTMLInputElement).value).toBe("");
+    expect(((await screen.findByLabelText("Модель")) as HTMLInputElement).value).toBe("demo-model");
+    expect((screen.getByRole("button", { name: "Начать импорт" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Сохраните настройки модели или выберите «Пока без модели»");
+  });
+
+  it("a configured provider is named and needs no form", async () => {
+    app(
+      wizardCore({
+        listProjects: async () => [project("a", { selected: true })],
+        getProviderSettings: async () => ({ ...SETTINGS, configured: true, hasKey: true }),
+      }),
+    );
+    await toModelStep();
+    fireEvent.click(await screen.findByRole("radio", { name: /^Подключить модель/ }));
+    expect(await screen.findByText(/Модель уже настроена: demo-model/)).toBeTruthy();
+    expect(screen.queryByLabelText("API-ключ")).toBeNull();
+    expect((screen.getByRole("button", { name: "Начать импорт" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("preset Последний месяц saves the date one month back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 27, 10));
+    const updateProjectSelection = vi.fn(async () => {});
+    app(wizardCore({ listProjects: async () => [project("a")], updateProjectSelection }));
+    await check("Проект a");
+    fireEvent.pointerDown(await screen.findByRole("combobox", { name: "Период: Проект a" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Последний месяц" }));
+    fireEvent.click(screen.getByRole("button", { name: "Дальше" }));
+    await screen.findByRole("heading", { level: 1, name: HEADING.model });
+    expect(updateProjectSelection).toHaveBeenLastCalledWith("a", {
+      selected: true,
+      importFrom: "2026-11-27T00:00:00.000Z",
+      exclusions: [],
+    });
+  });
+
+  it("a session excluded on the row is saved as an exclusion before import", async () => {
+    const runSync = vi.fn(async () => {});
+    const updateProjectSelection = vi.fn(async () => {});
+    app(
+      wizardCore({
+        listProjects: async () => [project("a", { sessions: [session()] })],
+        runSync,
+        updateProjectSelection,
+      }),
+    );
+    await check("Проект a");
+    fireEvent.pointerDown(await screen.findByRole("combobox", { name: "Период: Проект a" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Дата и сессии…" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Сессия про поиск/ }));
+    await toModelStep();
+    expect(updateProjectSelection).toHaveBeenLastCalledWith("a", {
+      selected: true,
+      importFrom: null,
+      exclusions: ["ext-1"],
+    });
+    // Only discovery has run: the excluded session is not read.
+    expect(runSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("sources disclosure opens on a bad diagnostic", async () => {
+    app(
+      wizardCore({
+        listProjects: async () => [project("a")],
         listSources: async () => [
           source({ status: "not_found", message: "Каталог не найден", expected: "~/.claude/projects" }),
         ],
       }),
     );
+    const toggle = await screen.findByRole("button", { name: "Указать другую папку…" });
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
     expect(await screen.findByLabelText("Путь к каталогу")).toBeTruthy();
     expect(screen.getByText(/Ожидается: ~\/\.claude\/projects/)).toBeTruthy();
   });
 
-  it("unknown cost shown as неизвестно", async () => {
-    app(wizardCore({ listProjects: async () => [project("a", { selected: true })] }));
-    await next(STEP.projects);
-    await next(STEP.period);
-    await next(STEP.model);
-    await skipModel();
-    expect(await screen.findByText(/неизвестно/)).toBeTruthy();
-  });
-
-  it("start import runs sync, marks onboarded and opens status", async () => {
-    const runSync = vi.fn(async () => {});
-    app(wizardCore({ listProjects: async () => [project("a", { selected: true })], runSync }));
-    await next(STEP.projects);
-    await next(STEP.period);
-    await next(STEP.model);
-    await skipModel();
-    fireEvent.click(await screen.findByRole("button", { name: "Начать импорт" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Состояние" })).toBeTruthy();
-    // One discovery on mount, one for the confirmed import.
-    expect(runSync).toHaveBeenCalledTimes(2);
-    expect(localStorage.getItem("sb-onboarded")).toBe("1");
-  });
-
-  it("configure model reveals the provider form without the key", async () => {
-    app(wizardCore({ getProviderSettings: async () => SETTINGS }));
-    await next(STEP.projects);
-    await next(STEP.period);
-    await next(STEP.model);
-    fireEvent.click(await screen.findByRole("button", { name: "Настроить модель" }));
-    expect(((await screen.findByLabelText("Модель")) as HTMLInputElement).value).toBe("demo-model");
-    expect(((await screen.findByLabelText("API-ключ")) as HTMLInputElement).value).toBe("");
+  it("sources disclosure stays closed when the sources are found", async () => {
+    app(wizardCore({ listProjects: async () => [project("a")], listSources: async () => [source(OK)] }));
+    const toggle = await screen.findByRole("button", { name: "Указать другую папку…" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByLabelText("Путь к каталогу")).toBeNull();
   });
 
   it("onboarded user opening /welcome is sent to status and keeps selection", async () => {
@@ -177,7 +302,7 @@ describe("first-run wizard", () => {
       updateProjectSelection,
     });
     renderWithApp(<Routes>{appRouteElements}</Routes>, { core, onboarded: true, route: "/welcome" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Состояние" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Обработка" })).toBeTruthy();
     expect(updateProjectSelection).not.toHaveBeenCalled();
   });
 });

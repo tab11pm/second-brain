@@ -1,26 +1,27 @@
+import { Fragment } from "react";
 import { HOST_API_VERSION, type CompatibilityResult, type PluginManifest } from "@second-brain/plugin-sdk";
-import { DetailsCard } from "@second-brain/ui";
-import { detailsText } from "../../details-text";
 import { ru } from "../../i18n/ru";
 
 export type Facts = Pick<PluginManifest, "id" | "version" | "apiVersionRange" | "capabilities" | "author" | "license">;
 
 export function PluginFacts({ facts }: { facts: Facts }) {
+  const rows: [string, string][] = [
+    [ru["plugins.field.id"]!, facts.id],
+    [ru["plugins.field.version"]!, facts.version],
+    [ru["plugins.field.api"]!, facts.apiVersionRange],
+    [ru["plugins.field.capabilities"]!, facts.capabilities.map((c) => ru[`plugin.capability.${c}`]).join(", ")],
+    [ru["plugins.field.author"]!, facts.author],
+    [ru["plugins.field.license"]!, facts.license],
+  ];
   return (
-    <DetailsCard
-      {...detailsText}
-      title={ru["plugins.facts.title"]!}
-      rows={[
-        { label: ru["plugins.field.id"]!, value: facts.id },
-        { label: ru["plugins.field.version"]!, value: facts.version },
-        { label: ru["plugins.field.api"]!, value: facts.apiVersionRange },
-      ]}
-      extraRows={[
-        { label: ru["plugins.field.capabilities"]!, value: facts.capabilities.map((c) => ru[`plugin.capability.${c}`]).join(", ") },
-        { label: ru["plugins.field.author"]!, value: facts.author },
-        { label: ru["plugins.field.license"]!, value: facts.license },
-      ]}
-    />
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      {rows.map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words">{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 

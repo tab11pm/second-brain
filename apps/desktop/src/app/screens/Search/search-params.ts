@@ -56,11 +56,6 @@ export function toSearchParams(p: SearchParams): URLSearchParams {
   return sp;
 }
 
-// Filters that a new search changes; cursor and open record do not count.
-export function formKey(p: SearchParams): string {
-  return toSearchParams({ ...p, cursor: null, id: null }).toString();
-}
-
 // Empty filter lists mean "no filter". Dates are whole UTC days.
 export function toSearchQuery(p: SearchParams): SearchQuery {
   return {

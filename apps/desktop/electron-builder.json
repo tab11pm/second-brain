@@ -16,7 +16,8 @@
       "dir",
       "AppImage"
     ],
-    "category": "Utility"
+    "category": "Utility",
+    "icon": "electron/assets/icon.png"
   },
   "electronFuses": {
     "runAsNode": false,

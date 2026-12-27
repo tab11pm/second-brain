@@ -1,7 +1,9 @@
 @import "tailwindcss";
+@import "@fontsource-variable/golos-text/index.css";
 
 @source "./";
 @source "../../../apps/desktop/src";
+@source "../../../apps/desktop/electron.html";
 /* Directory paths: Tailwind 4.3 does not expand `*` globs in @source. */
 @source "../../../plugins";
 @source "../../../examples";
@@ -11,26 +13,67 @@
 :root {
   /* Dark is the only theme; the kit's dark: variants apply everywhere. */
   color-scheme: dark;
-  --radius: 0.625rem;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.269 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  /* Checked for 3:1 against --background and --card (4.2:1 and 3.8:1). */
-  --ring: oklch(0.556 0 0);
+  --radius: .75rem;
+  --background: #0F1324;
+  --foreground: #F5F6FF;
+  --card: #171B2F;
+  --card-foreground: #F5F6FF;
+  --popover: #1E233D;
+  --popover-foreground: #F5F6FF;
+  --primary: #6257D6;
+  --primary-foreground: #FFFFFF;
+  --secondary: #272D50;
+  --secondary-foreground: #F5F6FF;
+  --muted: #1E233D;
+  --muted-foreground: #BCC2D7;
+  --accent: #272D50;
+  --accent-foreground: #F5F6FF;
+  /* Light pink, used as text: destructive buttons take a tinted fill, not a solid one. */
+  --destructive: #FFB0BD;
+  --border: rgb(196 214 255 / 13%);
+  --input: #7079A8;
+  --ring: #C4D6FF;
+  /* Reading panel (search record, source session), selected row, control edge, match mark, stage colours. */
+  --reading: #1E233D;
+  --selected: #34356A;
+  --control-border: #454D78;
+  --mark: #62CFC1;
+  --mark-foreground: #BDEFE7;
+  --stage-1: #7A6FE0;
+  --stage-2: #5589D6;
+  --stage-3: #4FBFB2;
+  /* Links and accent text on dark cards: light violet, about 7:1 on the card. */
+  --link: #BDB6FF;
+}
+
+/* Headings and screen containers take focus from the router, they are not keyboard stops. */
+@layer base {
+  h1[tabindex="-1"]:focus-visible,
+  main:focus-visible {
+    outline: none;
+  }
+}
+
+/* Panels: opaque card fill (panel) or reading fill (panel-read), one 1px border. */
+@utility panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+@utility panel-read {
+  background: var(--reading);
+  border: 1px solid var(--border);
+}
+
+/* Electron window drag: the title bar drags, its controls and links opt out. */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@theme {
+  --font-sans: "Golos Text Variable", "Segoe UI", system-ui, sans-serif;
 }
 
 @theme inline {
@@ -52,6 +95,15 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-reading: var(--reading);
+  --color-selected: var(--selected);
+  --color-control-border: var(--control-border);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
+  --color-stage-1: var(--stage-1);
+  --color-stage-2: var(--stage-2);
+  --color-stage-3: var(--stage-3);
+  --color-link: var(--link);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -63,14 +115,53 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    /* One soft glow top right, one faint bottom left, both fixed to the window. */
+    background-color: #0F1324;
+    background-image:
+      radial-gradient(560px 300px at 82% -8%, rgb(104 92 230 / 36%), transparent),
+      radial-gradient(420px 320px at 0% 106%, rgb(74 110 220 / 15%), transparent);
+    background-attachment: fixed;
+    font-family: var(--font-sans);
+    font-size: 14px;
   }
   h1 {
-    @apply text-2xl font-semibold tracking-tight;
+    @apply text-[25px] font-bold tracking-tight leading-tight;
   }
   /* Components never remove the outline, so keyboard focus always shows. */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+/* LiquidStepper (components/liquid-stepper.tsx): the level and the joints are driven from JS (critically damped
+   springs); only the wave drift is CSS. Both waves repeat every 96px: the loop has no seam. */
+.liquid-drift .liquid-wave-front {
+  animation: liquid-wave-front 4s linear infinite;
+}
+.liquid-drift .liquid-wave-back {
+  animation: liquid-wave-back 6.5s linear infinite;
+}
+@keyframes liquid-wave-front {
+  from {
+    transform: translateY(-96px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes liquid-wave-back {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-96px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liquid-drift .liquid-wave-front,
+  .liquid-drift .liquid-wave-back {
+    animation: none;
   }
 }

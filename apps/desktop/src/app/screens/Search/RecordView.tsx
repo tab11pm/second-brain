@@ -1,78 +1,126 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, type To } from "react-router";
-import type { RecordDto } from "@second-brain/plugin-sdk";
-import { Badge } from "@second-brain/ui";
+import type { ProjectDto, RecordDto } from "@second-brain/plugin-sdk";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
 import { ScreenState } from "../../state/ScreenState";
 import { Atoms } from "./Atoms";
-import { Excerpt } from "./Excerpt";
+import { Excerpt, type QuoteNav } from "./Excerpt";
 import { localDate } from "./format";
 
 type CardRecord = Extract<RecordDto, { kind: "card" }>;
 type MessageRecord = Extract<RecordDto, { kind: "message" }>;
 
-export function RecordView({ id, closeTo }: { id: string; closeTo: To }) {
+// Distinct quoted messages in atom order; a message record quotes itself.
+function quotesOf(record: RecordDto): string[] {
+  if (record.kind === "message") return [record.id];
+  return [...new Set(record.atoms.flatMap((a) => a.evidence.map((e) => e.messageId)))];
+}
+
+// Renders the record pane and the source pane side by side; the parent keys it by id.
+export function RecordView({ id, projects }: { id: string; projects: ProjectDto[] }) {
   const core = useCore();
   const record = useQuery({ queryKey: qk.record(id), queryFn: () => core.getRecord(id) });
+  // The quote the source pane shows; null until the user picks one, then the first quote applies.
+  const [picked, setPicked] = useState<string | null>(null);
+  const data = record.data;
+  const quotes = data ? quotesOf(data) : [];
+  const target = picked ?? quotes[0] ?? null;
+  const index = target === null ? -1 : quotes.indexOf(target);
+  const nav: QuoteNav | undefined =
+    quotes.length > 1 ? { index, last: quotes.length - 1, onStep: (d) => setPicked(quotes[index + d] ?? null) } : undefined;
+  const projectName = projects.find((p) => p.id === data?.projectId)?.displayName;
+  // Quotes are numbered in atom order only when a card quotes more than one message.
+  const numbers = quotes.length > 1 ? new Map(quotes.map((id, i): [string, number] => [id, i + 1])) : undefined;
+
   return (
-    <section aria-labelledby="record-heading" className="space-y-4 rounded-md border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="record-heading" className="text-lg font-semibold">
-          {ru["search.record"]}
-        </h2>
-        <Link to={closeTo} className="text-sm underline underline-offset-4">
-          {ru["search.record.close"]}
-        </Link>
-      </div>
-      <ScreenState query={record}>
-        {record.data &&
-          (record.data.kind === "card" ? <CardView card={record.data} /> : <MessageView message={record.data} />)}
-      </ScreenState>
-    </section>
+    <>
+      <section
+        aria-labelledby="record-heading"
+        className="panel-read flex min-h-0 min-w-0 flex-1 flex-col overflow-auto rounded-[18px] px-7 py-6"
+      >
+        <ScreenState query={record}>
+          {data &&
+            (data.kind === "card" ? (
+              <CardView
+                card={data}
+                projectName={projectName}
+                target={target}
+                quoteNumbers={numbers}
+                onEvidence={setPicked}
+              />
+            ) : (
+              <MessageView message={data} projectName={projectName} />
+            ))}
+        </ScreenState>
+      </section>
+      <Excerpt
+        ready={record.isSuccess}
+        messageId={target}
+        targetNumber={target === null ? undefined : numbers?.get(target)}
+        nav={nav}
+      />
+    </>
   );
 }
 
-function CardView({ card }: { card: CardRecord }) {
-  // The excerpt of one evidence message is open at a time.
-  const [openMessage, setOpenMessage] = useState<string | null>(null);
+function CardView({
+  card,
+  projectName,
+  target,
+  quoteNumbers,
+  onEvidence,
+}: {
+  card: CardRecord;
+  projectName: string | undefined;
+  target: string | null;
+  quoteNumbers: Map<string, number> | undefined;
+  onEvidence: (messageId: string) => void;
+}) {
+  const meta = [
+    ru["search.type.card"],
+    card.aiGenerated ? ru["search.ai"] : null,
+    card.superseded ? ru["search.superseded"] : null,
+    projectName,
+    localDate(card.eventAt),
+  ];
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-xl font-semibold">{card.title}</h3>
-        <Badge variant="secondary">{ru["search.ai"]}</Badge>
-        {card.superseded && <Badge variant="outline">{ru["search.superseded"]}</Badge>}
-      </div>
-      <p className="text-sm text-muted-foreground">{localDate(card.eventAt)}</p>
-      <p>
-        <span className="font-medium">{ru["search.summary"]}</span> {card.summary}
-      </p>
-      {card.keywords.length > 0 && (
+      <p className="text-[13px] text-muted-foreground">{meta.filter(Boolean).join(" · ")}</p>
+      <h2 id="record-heading" className="text-[23px] leading-tight font-bold">
+        {card.title}
+      </h2>
+      <p className="text-[15px] leading-[1.55]">{card.summary}</p>
+      <Atoms
+        recordId={card.id}
+        atoms={card.atoms}
+        activeId={target}
+        quoteNumbers={quoteNumbers}
+        onEvidence={onEvidence}
+      />
+      <div className="space-y-1 pt-2 text-xs text-muted-foreground">
+        {card.keywords.length > 0 && <p>{ru["search.keywords"]} {card.keywords.join(", ")}</p>}
         <p>
-          <span className="font-medium">{ru["search.keywords"]}</span> {card.keywords.join(", ")}
+          {ru["search.processing"]!.replace("{version}", card.processorVersion)
+            .replace("{prompt}", card.promptVersion)
+            .replace("{model}", card.modelId)}
         </p>
-      )}
-      <p className="text-sm text-muted-foreground">
-        {ru["search.processing"]!.replace("{version}", card.processorVersion)
-          .replace("{prompt}", card.promptVersion)
-          .replace("{model}", card.modelId)}
-      </p>
-      <Atoms recordId={card.id} atoms={card.atoms} onEvidence={setOpenMessage} />
-      {openMessage !== null && <Excerpt messageId={openMessage} />}
+      </div>
     </div>
   );
 }
 
-function MessageView({ message }: { message: MessageRecord }) {
+function MessageView({ message, projectName }: { message: MessageRecord; projectName: string | undefined }) {
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        {ru["search.type.message"]} · {ru[`search.role.${message.role}`]} · {localDate(message.eventAt)}
+      <p className="text-[13px] text-muted-foreground">
+        {[projectName, ru[`search.role.${message.role}`], localDate(message.eventAt)].filter(Boolean).join(" · ")}
       </p>
-      <p className="whitespace-pre-wrap">{message.text}</p>
-      <Excerpt messageId={message.id} />
+      <h2 id="record-heading" className="text-[23px] leading-tight font-bold">
+        {ru["search.type.message"]}
+      </h2>
+      <p className="text-[15px] leading-[1.55] whitespace-pre-wrap">{message.text}</p>
     </div>
   );
 }
