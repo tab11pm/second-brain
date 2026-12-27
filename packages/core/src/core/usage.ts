@@ -21,8 +21,8 @@ export function summarizeUsage(rows: UsageRow[]): UsageSummary {
 // LLM-05: the volume before the first run. The money figure needs a tariff; the UI labels it approximate.
 export async function readImportEstimate(tx: ReadTx, tariff: Tariff | null): Promise<ImportEstimate> {
   const sessions = (await eligibleSessions(tx)).filter((s) => s.cursor === null);
-  const ids = new Set(sessions.map((s) => s.id));
-  const messages = (await tx.all("messages", { current: true })).filter((m) => ids.has(m.sessionId)).length;
+  let messages = 0;
+  for (const s of sessions) messages += await tx.count("messages", { sessionId: s.id, current: true });
   const approxTokens = estimateTokens(sessions.reduce((sum, s) => sum + s.sizeBytes, 0));
   return {
     sessions: sessions.length,

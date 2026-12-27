@@ -8,6 +8,13 @@ import { parseManifest } from "../manifest";
 export const HEAD_WINDOW = 1024;
 const MTIME = "2026-11-11T00:00:00.000Z";
 
+function cursorOffset(cursor: string | null): number {
+  if (cursor === null) return 0;
+  if (/^\d+$/.test(cursor)) return Number(cursor);
+  if (cursor.startsWith("v1:")) return JSON.parse(decodeURIComponent(cursor.slice(3))).offset as number;
+  throw new Error("connector cursor must be opaque to the SDK test harness");
+}
+
 export interface ConnectorFixture {
   root: string;
   files: Record<string, string>;
@@ -140,7 +147,9 @@ export function runConnectorContract(plugin: PluginModule, fixture: ConnectorFix
       for (const session of await discovered()) {
         const { ctx } = fresh();
         const end = String(endOfComplete(textOf(session.locator)));
-        expect(await read(ctx, session.locator, end)).toEqual({ messages: [], cursor: end, hasMore: false, issues: [] });
+        const page = await read(ctx, session.locator, end);
+        expect(page).toMatchObject({ messages: [], hasMore: false, issues: [] });
+        expect(cursorOffset(page.cursor)).toBe(Number(end));
       }
     });
 
@@ -149,9 +158,11 @@ export function runConnectorContract(plugin: PluginModule, fixture: ConnectorFix
         const { ctx, fs } = fresh();
         const text = textOf(session.locator);
         const complete = await read(ctx, session.locator, null);
-        expect(complete.cursor).toBe(String(endOfComplete(text)));
+        expect(cursorOffset(complete.cursor)).toBe(endOfComplete(text));
         fs.write(session.locator, `${text}{"partial`);
-        expect(await read(ctx, session.locator, null)).toEqual(complete);
+        const reread = await read(ctx, session.locator, null);
+        expect(reread).toMatchObject({ messages: complete.messages, hasMore: complete.hasMore, issues: complete.issues });
+        expect(cursorOffset(reread.cursor)).toBe(cursorOffset(complete.cursor));
       }
     });
 

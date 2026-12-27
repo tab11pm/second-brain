@@ -21,6 +21,7 @@ export interface PluginHostDeps {
   now: () => Date;
   bundled: PluginModule[];
   installCandidates: PluginModule[];
+  safeMode?: boolean;
   events: EventBus;
 }
 
@@ -30,6 +31,7 @@ export interface PluginHost {
   list(): Promise<PluginDto[]>;
   candidates(): Promise<InstallCandidateDto[]>;
   install(candidateId: string): Promise<PluginDto>;
+  replace(id: string, module: PluginModule, rollback: () => Promise<void>): Promise<PluginDto>;
   enable(id: string): Promise<void>;
   disable(id: string): Promise<void>;
   remove(id: string, o: { deleteData: boolean }): Promise<void>;
@@ -39,6 +41,7 @@ export interface PluginHost {
 }
 
 const BUNDLED_FLAG = "bundledInstalled";
+const BUNDLED_IDS = "bundledPluginIds";
 const STORAGE_LIMIT = 65_536;
 const ENABLEABLE: PluginRow["state"][] = ["installed", "disabled", "error"];
 
@@ -222,9 +225,25 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
   }
 
   async function init(): Promise<void> {
-    if (!(await repo.read((tx) => tx.get("settings", BUNDLED_FLAG)))) {
+    const installedBefore = await repo.read((tx) => tx.get("settings", BUNDLED_FLAG));
+    let tracked = await repo.read((tx) => tx.get("settings", BUNDLED_IDS));
+    if (!installedBefore) {
       for (const m of deps.bundled) await addPlugin(m, true);
       await repo.write((tx) => tx.put("settings", { id: BUNDLED_FLAG, value: true }));
+      tracked = { id: BUNDLED_IDS, value: deps.bundled.map((module) => module.manifest.id) };
+      await repo.write((tx) => tx.put("settings", tracked!));
+    } else {
+      const currentRows = await repo.read((tx) => tx.all("plugins"));
+      const trackedIds = new Set(Array.isArray(tracked?.value)
+        ? tracked.value.filter((id): id is string => typeof id === "string")
+        : [...currentRows.map((row) => row.id), "openai-compatible"]);
+      for (const module of deps.bundled) {
+        const id = module.manifest.id;
+        const exists = currentRows.some((row) => row.id === id);
+        if (!trackedIds.has(id) && !exists) await addPlugin(module, true);
+        trackedIds.add(id);
+      }
+      await repo.write((tx) => tx.put("settings", { id: BUNDLED_IDS, value: [...trackedIds] }));
     }
     const rows = (await repo.read((tx) => tx.all("plugins"))).sort((a, b) =>
       a.installedAt.localeCompare(b.installedAt),
@@ -233,6 +252,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
       track(row.id);
       const module = findModule(row.id);
       if (!module) {
+        if (deps.safeMode && !row.builtIn) continue;
         await setState(row, "missing");
       } else if ((row.state === "enabled" || row.state === "enabling") && !active.has(row.id)) {
         // "enabling" means the previous run stopped mid-activation; the user still wanted it on.
@@ -272,6 +292,62 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
         throw hostError("duplicate_plugin", "Плагин уже установлен");
       }
       return toDto(await addPlugin(module, false));
+    },
+
+    async replace(id, module, rollback) {
+      const row = await getRow(id);
+      if (row.builtIn || module.manifest.id !== id) throw hostError("plugin_replace_forbidden", "Встроенный плагин нельзя заменить");
+      const previousModule = active.get(id) ?? findModule(id);
+      const wasEnabled = row.state === "enabled";
+      if (wasEnabled) {
+        try { await previousModule?.dispose?.(); }
+        catch (error) { makeContext(id).logger.warn("dispose failed", { error: String(error) }); }
+        active.delete(id);
+      }
+      if (wasEnabled) {
+        try {
+          await module.activate?.(makeContext(id));
+        } catch {
+          try { await module.dispose?.(); } catch { /* A failed activation must not block rollback. */ }
+          await rollback();
+          let restored = true;
+          try { await previousModule?.activate?.(makeContext(id)); } catch (restoreError) {
+            restored = false;
+            makeContext(id).logger.error("previous plugin activation failed", { error: String(restoreError) });
+          }
+          if (restored && previousModule) active.set(id, previousModule);
+          if (!restored) await save({ ...row, state: "error", error: { code: "plugin_restore_failed", message: "Предыдущая версия не запустилась после отката; перезапустите приложение без плагинов", retryable: false } });
+          if (!restored) throw new SbError({ code: "plugin_restore_failed", message: "Предыдущая версия не запустилась после отката; перезапустите приложение без плагинов", retryable: false });
+          throw new SbError({ code: "plugin_replace_failed", message: "Новая версия не запустилась; предыдущая версия восстановлена", retryable: false });
+        }
+      }
+      if (wasEnabled) active.set(id, module);
+      const state: PluginRow["state"] = wasEnabled ? "enabled" : row.state === "installed" ? "installed" : "disabled";
+      const next = { ...row, manifest: module.manifest, state, error: null };
+      try {
+        await save(next);
+      } catch {
+        if (wasEnabled) {
+          try { await module.dispose?.(); } catch { /* A failed replacement must not block rollback. */ }
+          active.delete(id);
+        }
+        await rollback();
+        if (wasEnabled) {
+          let restored = true;
+          try { await previousModule?.activate?.(makeContext(id)); } catch (restoreError) {
+            restored = false;
+            makeContext(id).logger.error("previous plugin activation failed", { error: String(restoreError) });
+          }
+          if (restored && previousModule) active.set(id, previousModule);
+          if (!restored) {
+            await save({ ...row, state: "error", error: { code: "plugin_restore_failed", message: "Предыдущая версия не запустилась после отката; перезапустите приложение без плагинов", retryable: false } }).catch(() => {});
+            throw new SbError({ code: "plugin_restore_failed", message: "Предыдущая версия не запустилась после отката; перезапустите приложение без плагинов", retryable: false });
+          }
+        }
+        await save(row).catch(() => {});
+        throw new SbError({ code: "plugin_replace_failed", message: "Новая версия не запустилась; предыдущая версия восстановлена", retryable: false });
+      }
+      return toDto(next);
     },
 
     async enable(id) {

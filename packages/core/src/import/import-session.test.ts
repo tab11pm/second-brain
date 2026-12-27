@@ -104,6 +104,20 @@ describe("importSession", () => {
     expect(first(m1.filter((m) => m.current)).maskedText).toBe("hello there world");
   });
 
+  test("same-size rewrite with stable message ID creates a new revision", async () => {
+    const data: FakeSessionData = { messages: [msg("stable", 1, "hello world")] };
+    const { repo, conn } = await setup(data);
+    await syncOnce(repo, conn);
+    data.messages[0] = msg("stable", 1, "hello earth");
+    await rewind(repo);
+    await syncOnce(repo, conn);
+    const versions = (await repo.dump()).messages.filter((message) => message.externalMessageId === "stable");
+    expect(versions.map(({ revision, current, maskedText }) => ({ revision, current, maskedText }))).toEqual([
+      { revision: 1, current: false, maskedText: "hello world" },
+      { revision: 2, current: true, maskedText: "hello earth" },
+    ]);
+  });
+
   test("changed message inside the processed range regenerates its chunk", async () => {
     const data: FakeSessionData = { messages: [msg("m1", 1, "hello world"), msg("m2", 2, "second")] };
     const { repo, conn } = await setup(data);
@@ -136,6 +150,16 @@ describe("importSession", () => {
     expect(cards.map((j) => j.deduplicationKey)).toEqual([`card:${chunk.id}`]);
     expect(first(cards).payload).toEqual({ chunkId: chunk.id, sessionId: first(dump.sessions).id });
     expect(first(dump.sessions)).toMatchObject({ cursor: "2", processedThroughOrder: 2 });
+  });
+
+  test("fresh messages at order zero are chunked on first import", async () => {
+    const { repo, conn } = await setup({ messages: [msg("m0", 0, "first-line message")] });
+    await syncOnce(repo, conn);
+    const dump = await repo.dump();
+    expect(dump.messages).toHaveLength(1);
+    expect(dump.chunks).toHaveLength(1);
+    expect(dump.chunks[0]?.refs).toEqual([{ messageId: dump.messages[0]?.id, start: 0, end: 18 }]);
+    expect(dump.jobs.some((job) => job.type === "card")).toBe(true);
   });
 
   test("provider setting limits the chunk size", async () => {
@@ -181,4 +205,19 @@ describe("importSession", () => {
     expect(first(dump.sessions).cursor).toBeNull();
     expect(conn.readCalls).toBe(0);
   });
+});
+
+test("a page reads only the messages it names, never the whole session", async () => {
+  const messages = Array.from({ length: 120 }, (_, i) => msg(`m${i}`, i, `text ${i}`));
+  const { repo, conn } = await setup({ messages }, { pageSize: 50 });
+  await enqueueImports(repo, NOW);
+  const job = first((await repo.dump()).jobs.filter((j) => j.type === "import"));
+  const keysRead: string[][] = [];
+  const counting: Repository = {
+    ...repo,
+    read: (fn) => repo.read((tx) => fn({ get: tx.get, count: tx.count, all: (store, where) => { if (store === "messages") keysRead.push(Object.keys(where ?? {})); return tx.all(store, where); } })),
+  };
+  await importSession(counting, job, conn, ctx, new AbortController().signal, NOW);
+  expect(keysRead.length).toBeGreaterThan(0);
+  expect(keysRead.every((keys) => keys.includes("externalMessageId"))).toBe(true);
 });

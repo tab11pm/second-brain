@@ -1,0 +1,8 @@
+{
+  "name": "@second-brain/example-json-session-plugin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ./build.mjs"
+  }
+}

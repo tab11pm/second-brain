@@ -8,15 +8,25 @@ import type { Repository } from "../repository";
 // ING-01: a manual or scheduled run discovers every enabled connector's sources and queues the selected imports.
 export async function syncSources(
   d: { repo: Repository; host: PluginHost; events: EventBus; now: () => Date },
-  opts: { sourceId?: string } = {},
+  opts: { sourceId?: string; rescan?: boolean } = {},
 ): Promise<void> {
   const { repo, host, events, now } = d;
+  if (opts.rescan) {
+    await repo.write(async (tx) => {
+      for (const session of await tx.all("sessions")) {
+        if (opts.sourceId === undefined || session.sourceId === opts.sourceId) {
+          await tx.put("sessions", { ...session, cursor: null });
+        }
+      }
+    });
+  }
   for (const { id, module, ctx } of host.enabled()) {
     const connector = module.connector;
     if (!connector) continue;
     const sources = await repo.read((tx) => tx.all("sources", { pluginId: id }));
     for (const source of sources) {
       if (opts.sourceId !== undefined && source.id !== opts.sourceId) continue;
+      if (!source.root) continue;
       try {
         await discoverSource(repo, source, connector, ctx, now());
         const at = now().toISOString();

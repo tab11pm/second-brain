@@ -5,10 +5,13 @@
   "exports": {
     "./protocol": "./src/protocol.ts",
     "./client": "./src/channel-client.ts",
-    "./bridge": "./src/bridge.ts"
+    "./bridge": "./src/bridge.ts",
+    "./mcp": "./src/mcp/server.ts"
   },
   "dependencies": {
     "@second-brain/core": "*",
+    "@second-brain/plugin-codex": "*",
+    "@second-brain/plugin-claude-code": "*",
     "@second-brain/plugin-openai-compatible": "*",
     "@second-brain/plugin-sdk": "*",
     "zod": "^4.6.7"

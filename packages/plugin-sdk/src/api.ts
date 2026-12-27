@@ -118,6 +118,41 @@ export interface SearchPage {
   hasMore: boolean;
 }
 
+export type AtomType = AtomDto["type"];
+
+export interface RecentQuery {
+  since?: string;
+  types?: AtomType[];
+  cursor?: string;
+  limit?: number; // 1..50, default 20
+}
+
+export interface RecentCardDto {
+  id: string;
+  title: string;
+  projectId: string;
+  sourceId: string;
+  eventAt: string | null;
+  superseded: boolean;
+  atoms: { id: string; type: AtomType; text: string }[];
+}
+
+export interface RecentPage {
+  items: RecentCardDto[]; // newest first by eventAt, then by id
+  total: number;
+  counts: Record<AtomType, number>; // atoms of the cards in the period `since`, ignoring `types`
+  cursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ReplacementDto {
+  atomId: string;
+  cardId: string;
+  projectId: string;
+  before: { text: string; eventAt: string | null };
+  after: { text: string; eventAt: string | null };
+}
+
 export interface EvidenceRefDto {
   messageId: string;
   sessionId: string;
@@ -264,7 +299,7 @@ export interface CoreClient {
   updateProjectSelection(id: string, sel: ProjectSelection): Promise<void>;
   mergeProjects(targetId: string, otherId: string): Promise<void>;
   estimateImport(): Promise<ImportEstimate>;
-  runSync(opts?: { sourceId?: string }): Promise<void>;
+  runSync(opts?: { sourceId?: string; rescan?: boolean }): Promise<void>;
   listJobs(f?: { state?: JobState[] }): Promise<JobDto[]>;
   pauseQueue(): Promise<void>;
   resumeQueue(): Promise<void>;
@@ -272,6 +307,8 @@ export interface CoreClient {
   cancelRunning(): Promise<void>;
   retryFailed(): Promise<void>;
   search(q: SearchQuery): Promise<SearchPage>;
+  listRecentCards(q: RecentQuery): Promise<RecentPage>;
+  listReplacements(): Promise<ReplacementDto[]>; // only confirmationStatus "suggested", newest first, at most 20
   getRecord(id: string): Promise<RecordDto>;
   getSourceExcerpt(messageId: string, ctx?: { before?: number; after?: number }): Promise<ExcerptDto>;
   confirmSupersedes(atomId: string): Promise<void>;

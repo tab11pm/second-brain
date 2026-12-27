@@ -11,6 +11,11 @@ export async function openJobKeys(tx: ReadTx, type: JobRow["type"]): Promise<Set
   return new Set(jobs.filter((j) => OPEN_STATES.includes(j.state)).map((j) => j.deduplicationKey));
 }
 
+// Point check for one deduplication key, so a page does not load every job of the type.
+export async function hasOpenJob(tx: ReadTx, deduplicationKey: string): Promise<boolean> {
+  return (await tx.all("jobs", { deduplicationKey })).some((j) => OPEN_STATES.includes(j.state));
+}
+
 export function newJob(
   type: JobRow["type"],
   deduplicationKey: string,
@@ -38,11 +43,14 @@ export function newJob(
 // The sessions the user has selected for import (ING-01, ING-04). enqueueImports and estimateImport both use it.
 export async function eligibleSessions(tx: ReadTx, opts: { sourceId?: string } = {}): Promise<SessionRow[]> {
   const projects = new Map((await tx.all("projects", { selected: true })).map((p) => [p.id, p]));
+  const sourcesById = new Map((await tx.all("sources")).map((source) => [source.id, source]));
   const tombstones = new Set((await tx.all("tombstones")).map((t) => `${t.sourceId}\n${t.externalId}`));
   const out: SessionRow[] = [];
   for (const s of await tx.all("sessions")) {
     const project = projects.get(s.projectId);
     if (!project) continue;
+    const source = sourcesById.get(s.sourceId);
+    if (source && source.root === "") continue;
     if (opts.sourceId !== undefined && s.sourceId !== opts.sourceId) continue;
     if (s.missingAt !== null) continue;
     if (project.importFrom !== null && s.lastActivityAt !== null && s.lastActivityAt < project.importFrom) continue;
