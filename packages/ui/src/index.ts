@@ -9,6 +9,7 @@ export * from "./components/details-card";
 export * from "./components/dialog";
 export * from "./components/input";
 export * from "./components/label";
+export { drawnLevel } from "./components/liquid-geometry";
 export * from "./components/liquid-stepper";
 export * from "./components/logo";
 export * from "./components/select";

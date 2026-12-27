@@ -22,8 +22,6 @@ const RECENT = 8;
 
 const emptyCounts = (): StateCounts => ({ queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 });
 
-export const sumStates = (c: StateCounts) => Object.values(c).reduce((a, b) => a + b, 0);
-
 // One pass over every job (the queue can hold about 25 000), memoised by the caller.
 export function summarize(jobs: JobDto[]): JobSummary {
   const byType = { import: emptyCounts(), card: emptyCounts() };

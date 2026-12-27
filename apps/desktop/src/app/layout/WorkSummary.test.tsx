@@ -13,6 +13,7 @@ const IDLE: CoreStatus = {
   paused: false,
   providerConfigured: true,
   jobCounts: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 },
+  jobCountsByType: { import: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 }, card: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 } },
   blockedCount: 0,
   lastImportAt: null,
   lastErrors: [],
@@ -73,18 +74,83 @@ describe("work summary in the menu", () => {
     renderSummary({});
     expect((await stateLine("Всё обработано")).textContent).toBe("Всё обработано");
   });
+});
 
-  it("progress is succeeded over everything except cancelled", async () => {
-    renderSummary({ jobCounts: { ...IDLE.jobCounts, succeeded: 3, queued: 1, cancelled: 5 } });
-    await stateLine("Осталось: 1");
-    const bar = document.querySelector<HTMLElement>('[aria-hidden="true"] > span');
-    expect(bar?.style.width).toBe("75%");
+type Counts = CoreStatus["jobCounts"];
+const ZERO: Counts = { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 };
+const sum = (a: Counts, b: Counts): Counts => ({
+  queued: a.queued + b.queued,
+  running: a.running + b.running,
+  succeeded: a.succeeded + b.succeeded,
+  retry_wait: a.retry_wait + b.retry_wait,
+  failed: a.failed + b.failed,
+  cancelled: a.cancelled + b.cancelled,
+});
+
+// A status with the given imports and cards; the state line is not under test here.
+function busy(imports: Partial<Counts>, cards: Partial<Counts> = {}, extra: Partial<CoreStatus> = {}): Partial<CoreStatus> {
+  const i = { ...ZERO, ...imports };
+  const c = { ...ZERO, ...cards };
+  return { jobCounts: sum(i, c), jobCountsByType: { import: i, card: c }, ...extra };
+}
+
+// The bars in order: collect, index, AI.
+async function bars(): Promise<{ level: number; moving: boolean; width: string }[]> {
+  const link = await screen.findByRole("link", { name: /^Обработка/ });
+  return [...link.querySelectorAll<HTMLElement>("[data-level]")].map((el) => ({
+    level: Number(el.dataset.level),
+    moving: el.querySelector(".stage-sheen") !== null,
+    width: el.style.width,
+  }));
+}
+
+describe("stage bars in the menu", () => {
+  it("three bars, one per stage: collect and index read the imports, AI the cards", async () => {
+    renderSummary(busy({ succeeded: 2, queued: 2 }, { succeeded: 1, queued: 3 }));
+    await waitFor(async () => expect(await bars()).toHaveLength(3));
+    const [collect, index, ai] = await bars();
+    // drawnLevel: 0.5 becomes 0.18 + 0.82 * 0.5, 0.25 becomes 0.18 + 0.82 * 0.25.
+    expect(collect!.level).toBeCloseTo(0.59, 5);
+    expect(index!.level).toBeCloseTo(0.59, 5);
+    expect(ai!.level).toBeCloseTo(0.385, 5);
+    expect(collect!.width).toBe("59%");
   });
 
-  it("an empty queue shows a full bar", async () => {
-    renderSummary({});
-    await stateLine("Всё обработано");
-    const bar = document.querySelector<HTMLElement>('[aria-hidden="true"] > span');
-    expect(bar?.style.width).toBe("100%");
+  it("a started stage never looks empty: 1 of 25 527 draws the minimum", async () => {
+    renderSummary(busy({ succeeded: 1, queued: 25526 }));
+    await waitFor(async () => expect((await bars())[0]!.level).toBeGreaterThan(0));
+    const collect = (await bars())[0]!;
+    expect(collect.level).toBeGreaterThanOrEqual(0.18);
+    expect(collect.level).toBeLessThan(0.19);
+  });
+
+  it("cancelled jobs are not counted in a stage's total", async () => {
+    renderSummary(busy({ succeeded: 1, cancelled: 3 }));
+    await waitFor(async () => expect((await bars())[0]!.level).toBe(1));
+  });
+
+  it("an empty queue shows every bar full", async () => {
+    renderSummary(busy({}));
+    await waitFor(async () => expect((await bars()).map((b) => b.level)).toEqual([1, 1, 1]));
+  });
+
+  it("a stage without jobs in a busy queue stays empty", async () => {
+    renderSummary(busy({ succeeded: 2, queued: 2 }));
+    await waitFor(async () => expect((await bars())[2]!.level).toBe(0));
+  });
+
+  it("a running stage drifts its light; the others stand still", async () => {
+    renderSummary(busy({ succeeded: 1, running: 1 }, { succeeded: 1, queued: 3 }));
+    await waitFor(async () => expect((await bars()).map((b) => b.moving)).toEqual([true, true, false]));
+  });
+
+  it("paused: nothing moves", async () => {
+    renderSummary(busy({ succeeded: 1, running: 2 }, {}, { paused: true }));
+    await waitFor(async () => expect((await bars()).some((b) => b.moving)).toBe(false));
+  });
+
+  it("a blocked AI stage stands still", async () => {
+    renderSummary(busy({ succeeded: 1 }, { running: 1, queued: 2 }, { blockedCount: 2 }));
+    await waitFor(async () => expect((await bars())[2]!.moving).toBe(false));
   });
 });

@@ -7,11 +7,11 @@ import { Button, buttonVariants, cn, LiquidStepper, Spinner, type LiquidStep } f
 import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
-import { progressingJobs } from "../../queue-progress";
+import { progressingJobs, stageTotal } from "../../queue-progress";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
-import { type JobSummary, type StateCounts, summarize, sumStates } from "./stages";
+import { type JobSummary, type StateCounts, summarize } from "./stages";
 
 type QueueAction = { id: "toggle" | "cancelQueued" | "cancelRunning" | "retryFailed" | "runSync"; run: (c: CoreClient) => Promise<unknown> };
 type Act = UseMutationResult<unknown, Error, QueueAction>;
@@ -161,8 +161,8 @@ function QueueButtons({ status, act }: { status: CoreStatus; act: Act }) {
 function Body({ status, summary, projects, act }: { status: CoreStatus; summary: JobSummary; projects: ProjectDto[]; act: Act }) {
   const imports = summary.byType.import;
   const cards = summary.byType.card;
-  const importTotal = sumStates(imports);
-  const cardTotal = sumStates(cards);
+  const importTotal = stageTotal(imports);
+  const cardTotal = stageTotal(cards);
   const blocked = summary.blockedProvider + summary.blockedBudget;
   const steps: LiquidStep[] = [
     {

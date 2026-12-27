@@ -147,9 +147,17 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     async getStatus() {
       const snap = await repo.read(async (tx) => {
         const jobCounts = {} as Record<JobState, number>;
-        for (const state of JOB_STATES) jobCounts[state] = await tx.count("jobs", { state });
+        const imports = {} as Record<JobState, number>;
+        for (const state of JOB_STATES) {
+          jobCounts[state] = await tx.count("jobs", { state });
+          imports[state] = await tx.count("jobs", { type: "import", state });
+        }
+        // Cards are the rest: one count per state for the imports is all the stage bars need.
+        const cards = {} as Record<JobState, number>;
+        for (const state of JOB_STATES) cards[state] = jobCounts[state] - imports[state];
         return {
           jobCounts,
+          jobCountsByType: { import: imports, card: cards },
           blockedCount: jobCounts.queued - (await tx.count("jobs", { state: "queued", blockedReason: null })),
           counts: {
             projects: await tx.count("projects"),

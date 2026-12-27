@@ -10,6 +10,8 @@ import {
   jointGoal,
   nextHover,
   pointerStrength,
+  MIN_DRAWN,
+  drawnLevel,
   shiftFor,
   silhouettePath,
   smin,
@@ -159,3 +161,21 @@ describe("jointBlend", () => {
     expect(jointBlend({ connect: 1, thick: 1 })).toBeGreaterThan(K_JOIN);
   });
 });
+
+describe("drawnLevel", () => {
+  it("keeps 0 hidden and 1 full, and draws any started step at least MIN_DRAWN", () => {
+    expect(drawnLevel(0)).toBe(0);
+    expect(drawnLevel(1)).toBe(1);
+    expect(drawnLevel(4 / 25527)).toBeGreaterThanOrEqual(MIN_DRAWN);
+    expect(drawnLevel(4 / 25527)).toBeGreaterThan(0.002);
+  });
+  it("is monotone across the whole range", () => {
+    let prev = -1;
+    for (let i = 0; i <= 1000; i++) {
+      const v = drawnLevel(i / 1000);
+      expect(v).toBeGreaterThanOrEqual(prev);
+      prev = v;
+    }
+  });
+});
+

@@ -42,6 +42,8 @@
   --stage-1: #7A6FE0;
   --stage-2: #5589D6;
   --stage-3: #4FBFB2;
+  /* The empty part of a queue stage bar. */
+  --track: #2E3555;
   /* Links and accent text on dark cards: light violet, about 7:1 on the card. */
   --link: #BDB6FF;
 }
@@ -103,6 +105,7 @@
   --color-stage-1: var(--stage-1);
   --color-stage-2: var(--stage-2);
   --color-stage-3: var(--stage-3);
+  --color-track: var(--track);
   --color-link: var(--link);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -142,6 +145,24 @@
 }
 .liquid-drift .liquid-wave-back {
   animation: liquid-wave-back 6.5s linear infinite;
+}
+/* A slow soft light over the filled part of a running stage; WorkSummary adds it only while the stage runs. */
+.stage-sheen {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.28), transparent);
+  animation: stage-sheen 2.4s ease-in-out infinite;
+}
+@keyframes stage-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-sheen {
+    animation: none;
+  }
 }
 @keyframes liquid-wave-front {
   from {

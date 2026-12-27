@@ -6,6 +6,7 @@ import {
   JOIN_POINT,
   PILL_H,
   SPREAD,
+  drawnLevel,
   jointBlend,
   jointGoal,
   nextHover,
@@ -148,7 +149,8 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
       const cover = covers.current[i];
       cover?.setAttribute("x", String(s.l));
       cover?.setAttribute("width", String(s.r - s.l));
-      cover?.setAttribute("opacity", clamp01((x - 0.92) / 0.05).toFixed(3));
+      // The cover only starts at real completion: earlier it hid the wave while work was still going on.
+      cover?.setAttribute("opacity", (levelsNow.current[i] ?? 0) >= 1 ? "1" : "0");
       pillClips.current[i]?.setAttribute("x", String(s.l));
       pillClips.current[i]?.setAttribute("width", String(s.r - s.l));
     }
@@ -159,7 +161,8 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
       // One colour runs from the previous pill's colour, about SPREAD px before the waist, to the next pill's colour
       // at its edge (the next pill's own liquid takes over there). With an empty next pill the colour stays the previous one
       // and fades out over SPREAD px, so the liquid reads as stretching into it.
-      const nextMix = clamp01((levelsNow.current[j + 1] ?? 0) * 8);
+      // Uses the drawn level, so the waist colour gives way to the next liquid as soon as that liquid is drawn.
+      const nextMix = clamp01(drawnLevel(levelsNow.current[j + 1] ?? 0) * 8);
       const from = COLORS[j % COLORS.length]!;
       const to = mix(from, COLORS[(j + 1) % COLORS.length]!, nextMix);
       const x0 = a.r - SPREAD;
@@ -188,7 +191,7 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
     const p = pointer.current;
     const calm = reducedMotion();
     goals.current.length = n + JOINT_VALUES * Math.max(0, n - 1);
-    lv.forEach((t, i) => (goals.current[i] = holding.current[i] ? 0 : t));
+    lv.forEach((t, i) => (goals.current[i] = holding.current[i] ? 0 : drawnLevel(t)));
     for (let j = 0; j < n - 1; j++) {
       const strength = p && spans[j] && spans[j + 1] ? pointerStrength(p.x, p.y, spans[j]!, spans[j + 1]!) : 0;
       hover.current[j] = nextHover(hover.current[j] ?? false, strength);
@@ -217,7 +220,7 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
       const connected = (springs.current[jointIndex(j, 0)]?.x ?? 0) >= JOIN_POINT;
       if (connected || (goals.current[jointIndex(j, 0)] ?? 0) < 0.5) {
         holding.current[i] = false;
-        goals.current[i] = levelsNow.current[i] ?? 0;
+        goals.current[i] = drawnLevel(levelsNow.current[i] ?? 0);
       }
     }
     let moving = false;
