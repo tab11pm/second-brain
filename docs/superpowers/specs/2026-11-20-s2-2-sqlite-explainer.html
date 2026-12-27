@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S2-2 простыми словами</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #ffffff; --ink: #1d1d1b; --muted: #5d5b55; --line: #d9d6cc;
+    --accent: #2f6fb0; --accent-soft: #e3edf8; --ok: #2e7d4f; --ok-soft: #e2f2e8;
+    --warn: #a4580d; --warn-soft: #fbeedd; --bad: #a83232; --bad-soft: #f8e3e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16171a; --card: #1f2125; --ink: #ecebe6; --muted: #a9a7a0; --line: #3a3c42;
+      --accent: #7fb3e8; --accent-soft: #1f3247; --ok: #77c79a; --ok-soft: #1d3327;
+      --warn: #e8ad6b; --warn-soft: #3a2a17; --bad: #ee8a8a; --bad-soft: #3d2020;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  .meta { background: var(--accent-soft); border-color: transparent; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .step b { display: block; color: var(--accent); margin-bottom: 4px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+  svg .muted { fill: var(--muted); font-size: 11.5px; }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  svg .ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+  svg .warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  svg .bad { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; }
+  svg .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+  svg .wall { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 5 4; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  td, th { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  code { font: .9em ui-monospace, "SF Mono", Menlo, monospace; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  .check li { margin: 8px 0; }
+  .tag { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); margin-left: 6px; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>S2-2: приложение начинает помнить</h1>
+  <p class="lead">Пояснение к дизайну <code>2026-11-20-s2-2-sqlite-design.md</code>. Коротко и с картинками: что меняется, почему так и что стоит проверить.</p>
+
+  <div class="card meta">
+    <b>Суть в одной фразе.</b> Сейчас ядро держит всё «в голове» и забывает при выходе. Мы даём ему «шкаф» — файл базы SQLite на диске. Потом добавляем к шкафу алфавитный указатель (поиск FTS5) и учимся делать мгновенную фотокопию шкафа (backup).
+  </div>
+
+  <h2>Три шага</h2>
+  <div class="steps">
+    <div class="step"><b>Шаг 1 — память</b>Настройки модели, пройденный мастер, выбор проектов, пауза очереди переживают перезапуск. Это главное.</div>
+    <div class="step"><b>Шаг 2 — указатель</b>Поиск идёт по индексу FTS5, а не перебором всего в памяти. Быстро на больших объёмах.</div>
+    <div class="step"><b>Шаг 3 — фотокопия</b>Backup — это снимок базы в один момент. Сохраняется туда, куда укажете в системном окне.</div>
+  </div>
+
+  <h2>Где что лежит</h2>
+  <div class="card">
+    <svg viewBox="0 0 800 300" role="img" aria-label="Схема процессов и файлов">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+      <rect class="box" x="20" y="30" width="190" height="90" rx="10"/>
+      <text x="40" y="60">Окно (интерфейс)</text>
+      <text class="muted" x="40" y="82">кнопки, экраны</text>
+      <text class="muted" x="40" y="100">к файлам доступа нет</text>
+
+      <rect class="box" x="20" y="180" width="190" height="90" rx="10"/>
+      <text x="40" y="210">Main (Electron)</text>
+      <text class="muted" x="40" y="232">ключ в keyring, shell.json</text>
+      <text class="muted" x="40" y="250">системные окна «Сохранить»</text>
+
+      <rect class="acc" x="300" y="100" width="200" height="100" rx="10"/>
+      <text x="320" y="132">Core-host (ядро)</text>
+      <text class="muted" x="320" y="154">единственный, кто</text>
+      <text class="muted" x="320" y="172">открывает базу</text>
+
+      <rect class="ok" x="590" y="40" width="190" height="110" rx="10"/>
+      <text x="610" y="70">data/second-brain.sqlite</text>
+      <text class="muted" x="610" y="92">таблицы = ящики шкафа</text>
+      <text class="muted" x="610" y="110">строка = карточка в конверте</text>
+      <text class="muted" x="610" y="128">ключа здесь нет</text>
+
+      <rect class="warn" x="590" y="190" width="190" height="80" rx="10"/>
+      <text x="610" y="220">backups/</text>
+      <text class="muted" x="610" y="242">страховочные копии</text>
+      <text class="muted" x="610" y="258">последние 10 каждого вида</text>
+
+      <path class="arrow" d="M210 80 C 250 80, 260 130, 298 135"/>
+      <text class="muted" x="222" y="70">запросы</text>
+      <path class="arrow" d="M210 225 C 250 225, 260 180, 298 175"/>
+      <text class="muted" x="222" y="250">путь к файлу,</text>
+      <text class="muted" x="222" y="264">выбранный вами</text>
+      <path class="arrow" d="M500 135 L 588 100"/>
+      <path class="arrow" d="M500 170 L 588 225"/>
+    </svg>
+    <p>Путь для backup задаёт <b>только</b> системное окно в main, и выбираете его вы. Само окно интерфейса не может попросить ядро записать или прочитать произвольный файл. Это сознательная граница безопасности.</p>
+  </div>
+
+  <h2>Шаг 1: как ядро открывает базу</h2>
+  <div class="card">
+    <p>У базы есть номер версии схемы. Это как номер издания справочника. При каждом запуске ядро его сверяет:</p>
+    <svg viewBox="0 0 800 250" role="img" aria-label="Три ветки при открытии базы">
+      <rect class="acc" x="300" y="14" width="200" height="50" rx="10"/>
+      <text x="322" y="44">Открыть базу, взять версию</text>
+      <path class="arrow" d="M360 64 L 140 118"/>
+      <path class="arrow" d="M400 64 L 400 118"/>
+      <path class="arrow" d="M440 64 L 660 118"/>
+
+      <rect class="ok" x="20" y="120" width="240" height="110" rx="10"/>
+      <text x="40" y="148">Версия 0: база новая</text>
+      <text class="muted" x="40" y="172">создать все таблицы,</text>
+      <text class="muted" x="40" y="190">копия не нужна</text>
+
+      <rect class="warn" x="280" y="120" width="240" height="110" rx="10"/>
+      <text x="300" y="148">Старее, чем знает приложение</text>
+      <text class="muted" x="300" y="172">1) фотокопия в backups/</text>
+      <text class="muted" x="300" y="190">2) перестроить по шагам</text>
+      <text class="muted" x="300" y="208">3) записать новую версию</text>
+
+      <rect class="bad" x="540" y="120" width="240" height="110" rx="10"/>
+      <text x="560" y="148">Новее, чем знает приложение</text>
+      <text class="muted" x="560" y="172">не открывать, файл не трогать;</text>
+      <text class="muted" x="560" y="190">экран: «База создана более</text>
+      <text class="muted" x="560" y="208">новой версией Second Brain»</text>
+    </svg>
+  </div>
+
+  <div class="card">
+    <p><b>Флаг «мастер пройден» переезжает в ядро.</b> Сейчас он лежит в памяти окна (<code>localStorage</code>), а данные лежат в ядре, и эти двое могут разойтись. Например, при новом профиле или восстановлении backup окно может думать, что мастер пройден, хотя данных нет. Теперь флаг хранится в той же базе, поэтому живёт и исчезает вместе с данными.</p>
+    <p><b>Записи надёжные.</b> База пишется так, что подтверждённое изменение переживает и падение программы, и внезапное отключение питания (<code>synchronous=FULL</code>).</p>
+  </div>
+
+  <h2>Шаг 2: поиск по указателю</h2>
+  <div class="card">
+    <svg viewBox="0 0 800 130" role="img" aria-label="Путь поискового запроса">
+      <rect class="box" x="10" y="35" width="140" height="60" rx="10"/><text x="28" y="62">Ваш запрос</text><text class="muted" x="28" y="80">«Ёлка main.ts»</text>
+      <path class="arrow" d="M150 65 L 178 65"/>
+      <rect class="box" x="180" y="35" width="150" height="60" rx="10"/><text x="196" y="62">Свёртка</text><text class="muted" x="196" y="80">ё→е, регистр, кавычки</text>
+      <path class="arrow" d="M330 65 L 358 65"/>
+      <rect class="acc" x="360" y="35" width="140" height="60" rx="10"/><text x="376" y="62">Указатель FTS5</text><text class="muted" x="376" y="80">кто подходит</text>
+      <path class="arrow" d="M500 65 L 528 65"/>
+      <rect class="box" x="530" y="35" width="120" height="60" rx="10"/><text x="546" y="62">Фильтры</text><text class="muted" x="546" y="80">проект, период…</text>
+      <path class="arrow" d="M650 65 L 678 65"/>
+      <rect class="ok" x="680" y="35" width="110" height="60" rx="10"/><text x="696" y="62">Порядок</text><text class="muted" x="696" y="80">bm25, свежесть</text>
+    </svg>
+    <p>Указатель обновляется <b>в той же записи</b>, что и сама карточка или сообщение. Не может получиться так, что карточка уже есть, а поиск её ещё не видит. Отдельно вызывать обновление указателя ни из какого места ядра не нужно, поэтому забыть это сделать невозможно.</p>
+    <p><b>Что заметит пользователь:</b> набор найденного прежний, а порядок может немного поменяться. Раньше считалось «сколько раз встретилось слово». Теперь работает стандартная формула bm25: заголовок весит в 10 раз больше текста, и при желании свежее поднимается выше.</p>
+  </div>
+
+  <h2>Шаг 3: backup и восстановление</h2>
+  <div class="card">
+    <p><b>Создать:</b> «Сохранить как…» → ядро делает мгновенную фотокопию базы (<code>VACUUM INTO</code>), проверяет её и кладёт туда, куда вы указали.</p>
+    <p><b>Восстановить</b> — пять шагов. Вашу текущую базу ничто не трогает, пока выбранный файл не прошёл все проверки:</p>
+    <div class="scroll">
+    <svg viewBox="0 0 800 140" role="img" aria-label="Шаги восстановления" style="min-width:640px">
+      <rect class="box" x="10" y="30" width="140" height="80" rx="10"/><text x="24" y="58">1. Копия</text><text class="muted" x="24" y="78">файл копируется</text><text class="muted" x="24" y="94">и проверяется</text>
+      <path class="arrow" d="M150 70 L 168 70"/>
+      <rect class="box" x="170" y="30" width="140" height="80" rx="10"/><text x="184" y="58">2. Стоп</text><text class="muted" x="184" y="78">импорт и задания</text><text class="muted" x="184" y="94">останавливаются</text>
+      <path class="arrow" d="M310 70 L 328 70"/>
+      <rect class="warn" x="330" y="30" width="140" height="80" rx="10"/><text x="344" y="58">3. Страховка</text><text class="muted" x="344" y="78">фото текущей базы</text><text class="muted" x="344" y="94">в backups/</text>
+      <path class="arrow" d="M470 70 L 488 70"/>
+      <rect class="acc" x="490" y="30" width="140" height="80" rx="10"/><text x="504" y="58">4. Замена</text><text class="muted" x="504" y="78">файл меняется</text><text class="muted" x="504" y="94">одним движением</text>
+      <path class="arrow" d="M630 70 L 648 70"/>
+      <rect class="ok" x="650" y="30" width="140" height="80" rx="10"/><text x="664" y="58">5. Пауза</text><text class="muted" x="664" y="78">очередь на паузе,</text><text class="muted" x="664" y="94">плагины заново</text>
+      <line class="wall" x1="320" y1="14" x2="320" y2="126"/>
+      <text class="muted" x="214" y="132">до этой линии база не тронута</text>
+    </svg>
+    </div>
+    <p>JSON-backup из демо в рабочее приложение не восстановить. Это требование SPEC: демо-данные не попадают в рабочую базу. В браузерном демо всё остаётся как было.</p>
+  </div>
+
+  <h2>Что сбросится при ручной проверке (так задумано)</h2>
+  <div class="card">
+    <ul>
+      <li>Первый запуск после S2-2 снова покажет мастер, один раз: в профиле S2-1 базы не было.</li>
+      <li>Источники, проекты и сессии пустые до S2-3 (чтения файлов ещё нет). Сохранение проверяется на настройках модели, мастере, паузе очереди и выборе закрытия окна.</li>
+      <li>Скрипт проверки вне песочницы работает во временном профиле и удаляет его в конце. Состояние сохраняется между перезапусками внутри одного прогона, а не между прогонами.</li>
+      <li>Демо в браузере покажет мастер один раз.</li>
+    </ul>
+  </div>
+
+  <h2>Проверьте это <span class="tag">решил я сам</span></h2>
+  <div class="card">
+    <ol class="check">
+      <li><b>Надёжная запись (<code>FULL</code>)</b> вместо быстрой (<code>NORMAL</code>): чуть медленнее, зато переживает отключение питания.</li>
+      <li><b>Эксклюзивный замок на базу.</b> Второй экземпляр ядра на том же профиле не откроет базу. Минус: пока приложение запущено, базу не откроет и <code>sqlite3</code> в терминале.</li>
+      <li><b>Фотокопия перед каждой миграцией</b>, без деления на «опасные» и «безопасные».</li>
+      <li><b>Хранить по 10 последних</b> страховочных копий каждого вида. Ваши ручные backup приложение не удаляет никогда.</li>
+      <li><b>JSON-backup отключён</b> в рабочем приложении, в демо остаётся.</li>
+      <li><b>Старый флаг мастера в демо не переносится</b>: мастер покажется там один раз.</li>
+      <li><b>База в профиле Electron</b> (<code>~/.config/…/data/</code>) рядом с <code>shell.json</code>, а не в <code>~/.local/share</code>.</li>
+      <li><b>Порядок выдачи поиска меняется</b> (bm25). Тест сравнивает набор найденного, порядок проверяется отдельно.</li>
+      <li><b>Без автоматического отката</b>, если новая база не открылась уже после замены. Вы восстанавливаете страховочную копию вручную, путь к ней показывается.</li>
+      <li><b>Один merge в main</b> после всех трёх шагов. Шаг 1 можно проверить руками сразу после его ревью.</li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>
