@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CoreClient, ProjectDto, SourceDto, TombstoneDto } from "@second-brain/plugin-sdk";
+import type { CoreClient, ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Projects } from "./Projects";
 
@@ -48,20 +48,10 @@ const source = (o: Partial<SourceDto> = {}): SourceDto => ({
   ...o,
 });
 
-const tombstone = (o: Partial<TombstoneDto> = {}): TombstoneDto => ({
-  id: "t1",
-  scope: "session",
-  sourceId: "src",
-  externalId: "ext-9",
-  reason: "user",
-  createdAt: "2026-11-10T10:00:00.000Z",
-  ...o,
-});
+const renderProjects = (o: Partial<CoreClient>, route = "/projects") =>
+  renderWithApp(<Projects />, { core: createFakeCore(o), route });
 
-const renderProjects = (o: Partial<CoreClient>) =>
-  renderWithApp(<Projects />, { core: createFakeCore(o), route: "/projects" });
-
-describe("projects and sources screen", () => {
+describe("projects screen", () => {
   it("two rows of one project name say which source each came from", async () => {
     renderProjects({
       listProjects: async () => [
@@ -74,11 +64,11 @@ describe("projects and sources screen", () => {
       ],
     });
     const selected = within(await screen.findByRole("region", { name: "Выбранные" }));
-    expect(selected.getByText("Источник: Codex (демо)")).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Рекомендуемые" })).getByText("Источник: Claude Code (демо)")).toBeTruthy();
+    expect(selected.getByText("Codex (демо)")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Рекомендуемые" })).getByText("Claude Code (демо)")).toBeTruthy();
   });
 
-  it("new project is listed unselected with reason", async () => {
+  it("new project is listed unselected with reason, and recommended comes first", async () => {
     renderProjects({
       listProjects: async () => [
         project({
@@ -97,9 +87,14 @@ describe("projects and sources screen", () => {
     });
     const recommended = within(await screen.findByRole("region", { name: "Рекомендуемые" }));
     expect(recommended.getByText("Новый")).toBeTruthy();
-    expect(recommended.getByText(/Недавняя активность:.*· 2 КБ/)).toBeTruthy();
+    expect(recommended.getByText("10.11.2026")).toBeTruthy();
+    expect(recommended.getByText("2 КБ")).toBeTruthy();
     expect(recommended.getByRole("checkbox", { name: "Новый проект" }).getAttribute("aria-checked")).toBe("false");
     expect(within(screen.getByRole("region", { name: "Выбранные" })).queryByText("Новый проект")).toBeNull();
+    expect(screen.getAllByRole("region").map((r) => r.querySelector("h2")?.textContent)).toEqual([
+      "Рекомендуемые",
+      "Выбранные",
+    ]);
   });
 
   it("unselect explains knowledge is kept", async () => {
@@ -116,17 +111,42 @@ describe("projects and sources screen", () => {
     ).toBeTruthy();
   });
 
+  it("the row link opens the project named in ?id, and an unknown id falls back", async () => {
+    const listProjects = async () => [project(), project({ id: "p2", displayName: "Проект Б" })];
+    renderProjects({ listProjects }, "/projects?id=p2");
+    expect(await screen.findByRole("heading", { level: 2, name: "Проект Б" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Проект Б/ }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("link", { name: /Проект А/ }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("an unknown id shows the first selected project", async () => {
+    renderProjects({ listProjects: async () => [project(), project({ id: "p2", displayName: "Проект Б" })] }, "/projects?id=nope");
+    expect(await screen.findByRole("heading", { level: 2, name: "Проект А" })).toBeTruthy();
+  });
+
+  it("an unselected project offers to select it", async () => {
+    const updateProjectSelection = vi.fn(async () => {});
+    renderProjects(
+      { listProjects: async () => [project(), project({ id: "p2", displayName: "Проект Б", selected: false })], updateProjectSelection },
+      "/projects?id=p2",
+    );
+    expect(await screen.findByText("Проект не выбран: его сессии не читаются.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать проект" }));
+    await waitFor(() =>
+      expect(updateProjectSelection).toHaveBeenCalledWith("p2", { selected: true, importFrom: null, exclusions: [] }),
+    );
+  });
+
   it("merge requires confirmation", async () => {
     const mergeProjects = vi.fn(async () => {});
     renderProjects({
       listProjects: async () => [project(), project({ id: "p2", displayName: "Проект Б", selected: false })],
       mergeProjects,
     });
-    const selected = within(await screen.findByRole("region", { name: "Выбранные" }));
-    const trigger = selected.getAllByRole("combobox")[0]!;
+    const trigger = await screen.findByRole("combobox", { name: "Объединить с…" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("option", { name: "Проект Б" }));
-    fireEvent.click(selected.getByRole("button", { name: "Объединить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Объединить" }));
 
     const dialog = within(await screen.findByRole("alertdialog"));
     expect(dialog.getByText("Сессии проекта Проект Б будут перенесены в Проект А; автоматически проекты не объединяются.")).toBeTruthy();
@@ -135,49 +155,37 @@ describe("projects and sources screen", () => {
     await waitFor(() => expect(mergeProjects).toHaveBeenCalledWith("p1", "p2"));
   });
 
-  it("source issue shown per kind", async () => {
+  it("a twin folder in another source is merged from the twin box after confirmation", async () => {
+    const mergeProjects = vi.fn(async () => {});
     renderProjects({
-      listSources: async () => [
-        source({
-          id: "a",
-          name: "Источник A",
-          diagnostic: { status: "not_found", message: "нет", expected: "~/.claude/projects" },
-          issues: [
-            { kind: "unknown_format", locator: "a.jsonl", detail: "" },
-            { kind: "access_denied", locator: "b.jsonl", detail: "" },
-          ],
-        }),
-        source({
-          id: "b",
-          name: "Источник B",
-          diagnostic: { status: "access_denied", message: "нет доступа", expected: "" },
-          issues: [
-            { kind: "incomplete_record", locator: "c.jsonl", detail: "" },
-            { kind: "truncated", locator: "d.jsonl", detail: "" },
-          ],
-        }),
-        source({
-          id: "c",
-          name: "Источник C",
-          diagnostic: { status: "unknown_format", message: "формат", expected: "" },
-        }),
+      listProjects: async () => [
+        project(),
+        project({ id: "p2", displayName: "Проект Б", selected: false, canonicalPath: "/work/a", sources: [{ sourceId: "other", sessionCount: 1 }] }),
       ],
+      listSources: async () => [source({ id: "other", name: "Codex (демо)" })],
+      mergeProjects,
     });
-    expect(await screen.findByText("Источник не найден")).toBeTruthy();
-    expect(screen.getByText("Нет доступа к каталогу")).toBeTruthy();
-    expect(screen.getByText("Неизвестный формат каталога")).toBeTruthy();
-    expect(screen.getByText("Неизвестный формат записи")).toBeTruthy();
-    expect(screen.getByText("Нет доступа к файлу")).toBeTruthy();
-    expect(screen.getByText("Неполная запись")).toBeTruthy();
-    expect(screen.getByText("Файл стал короче — перечитан с начала")).toBeTruthy();
+    expect(await screen.findByText("Эта же папка есть в Codex (демо). Можно вести их как один проект.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Объединить…" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText("Сессии проекта Проект Б будут перенесены в Проект А; автоматически проекты не объединяются.")).toBeTruthy();
+    expect(mergeProjects).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Объединить" }));
+    await waitFor(() => expect(mergeProjects).toHaveBeenCalledWith("p1", "p2"));
   });
 
-  it("saving the period sends the chosen date and exclusions", async () => {
+  it("save is enabled only after a change; unchecking a session excludes it and the date appears only in date mode", async () => {
     const updateProjectSelection = vi.fn(async () => {});
     renderProjects({ listProjects: async () => [project({ sessions: [session()] })], updateProjectSelection });
-    fireEvent.click(await screen.findByLabelText("С даты"));
+    const save = await screen.findByRole("button", { name: "Сохранить" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByLabelText("Дата начала")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("С даты"));
     fireEvent.change(screen.getByLabelText("Дата начала"), { target: { value: "2026-11-01" } });
-    fireEvent.click(screen.getByLabelText("Исключить: Сессия про поиск"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Сессия про поиск" }));
+    expect(screen.getByText("Есть несохранённые изменения")).toBeTruthy();
+    expect(screen.getByText("берём 0 из 1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() =>
       expect(updateProjectSelection).toHaveBeenCalledWith("p1", {
@@ -196,35 +204,26 @@ describe("projects and sources screen", () => {
   it("delete and exclude asks first, then calls deleteSession with exclude", async () => {
     const deleteSession = vi.fn(async () => {});
     renderProjects({ listProjects: async () => [project({ sessions: [session()] })], deleteSession });
-    fireEvent.click(await screen.findByRole("button", { name: "Удалить и исключить: Сессия про поиск" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Удалить: Сессия про поиск" }));
     const dialog = within(await screen.findByRole("alertdialog"));
-    expect(dialog.getByText(/Уже созданные резервные копии не изменяются/)).toBeTruthy();
+    expect(dialog.getByText(/Сессия может быть импортирована снова/)).toBeTruthy();
     expect(deleteSession).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("button", { name: "Удалить и исключить" }));
     await waitFor(() => expect(deleteSession).toHaveBeenCalledWith("s1", { exclude: true }));
   });
 
-  it("applying a source path sets the root and syncs that source", async () => {
-    const calls: string[] = [];
-    const setSourceRoot = vi.fn(async () => {
-      calls.push("root");
-    });
-    const runSync = vi.fn(async () => {
-      calls.push("sync");
-    });
-    renderProjects({ listSources: async () => [source()], setSourceRoot, runSync });
-    fireEvent.change(await screen.findByLabelText("Путь к каталогу"), { target: { value: " /data/claude " } });
-    fireEvent.click(screen.getByRole("button", { name: "Применить путь" }));
-    await waitFor(() => expect(runSync).toHaveBeenCalledWith({ sourceId: "src" }));
-    expect(setSourceRoot).toHaveBeenCalledWith("src", "/data/claude");
-    expect(calls).toEqual(["root", "sync"]);
+  it("delete from the knowledge base keeps the session out of exclusions", async () => {
+    const deleteSession = vi.fn(async () => {});
+    renderProjects({ listProjects: async () => [project({ sessions: [session()] })], deleteSession });
+    fireEvent.click(await screen.findByRole("button", { name: "Удалить: Сессия про поиск" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Удалить из базы" }));
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith("s1", { exclude: false }));
   });
 
-  it("removing an exclusion calls removeTombstone and says the next sync re-imports", async () => {
-    const removeTombstone = vi.fn(async () => {});
-    renderProjects({ listTombstones: async () => [tombstone()], removeTombstone });
-    fireEvent.click(await screen.findByRole("button", { name: "Снять исключение" }));
-    await waitFor(() => expect(removeTombstone).toHaveBeenCalledWith("t1"));
-    expect(screen.getByText(/вернётся при следующей синхронизации/)).toBeTruthy();
+  it("no projects shows the empty state with a link to the sources", async () => {
+    renderProjects({ listProjects: async () => [] });
+    const link = await screen.findByRole("link", { name: "Проверить источники" });
+    expect(link.getAttribute("href")).toBe("/settings/sources");
   });
 });

@@ -1,21 +1,19 @@
 import { useId, useState } from "react";
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { SourceDto } from "@second-brain/plugin-sdk";
-import { Button, Input, Label } from "@second-brain/ui";
+import { Button, Input } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
+import { SettingRow } from "../Settings/SettingRow";
 import { refreshProjectData } from "./refresh";
 
 export function SourcesSection({ query }: { query: UseQueryResult<SourceDto[]> }) {
   return (
-    <section aria-labelledby="projects-sources" className="space-y-4">
-      <h2 id="projects-sources" className="text-lg font-semibold">
-        {ru["sources.title"]}
-      </h2>
+    <section aria-label={ru["sources.title"]!}>
       <ScreenState query={query} empty={{ when: query.data?.length === 0, kind: "no_data" }}>
-        <ul className="space-y-3">
+        <ul>
           {query.data?.map((s) => (
             <SourceRow key={s.id} source={s} />
           ))}
@@ -32,6 +30,7 @@ function SourceRow({ source }: { source: SourceDto }) {
   const [path, setPath] = useState("");
   const { diagnostic } = source;
   const applyPath = useMutation({
+    meta: { sound: 'start' },
     mutationFn: async () => {
       await core.setSourceRoot(source.id, path.trim());
       await core.runSync({ sourceId: source.id });
@@ -39,23 +38,25 @@ function SourceRow({ source }: { source: SourceDto }) {
     onSettled: () => refreshProjectData(qc),
   });
   const sync = useMutation({
-    mutationFn: () => core.runSync({ sourceId: source.id }),
+    meta: { sound: 'start' },
+    mutationFn: (opts?: { rescan?: boolean }) => core.runSync({ sourceId: source.id, ...opts }),
     onSettled: () => refreshProjectData(qc),
   });
   const busy = applyPath.isPending || sync.isPending;
   const error = applyPath.error ?? sync.error;
 
   return (
-    <li className="space-y-3 rounded-md border bg-card p-4">
-      <p className="font-medium">{source.name}</p>
-      <p className="text-sm">
-        {ru["sources.root"]} <code>{source.root}</code>
-      </p>
-      <p className="text-sm">
-        {ru["sources.parser"]} {source.parserVersion}
-      </p>
+    <li className="space-y-3 border-t border-border py-6 first:border-t-0 first:pt-0">
+      <h2 className="text-[15px] font-bold">{source.name}</h2>
       <p className="text-sm">
         {ru["sources.status"]} {ru[`source.status.${diagnostic.status}`]}
+      </p>
+      <p className="text-sm">
+        {ru["sources.root"]} <code className="font-mono text-[13px] break-all">{source.root}</code>
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {ru["sources.lastSuccess"]}{" "}
+        {source.lastSuccessAt === null ? ru["sources.lastSuccess.never"] : new Date(source.lastSuccessAt).toLocaleString("ru-RU")}
       </p>
       {diagnostic.status !== "ok" && (
         <div className="space-y-1 text-sm">
@@ -65,38 +66,44 @@ function SourceRow({ source }: { source: SourceDto }) {
           </p>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        {ru["sources.lastSuccess"]}{" "}
-        {source.lastSuccessAt === null ? ru["sources.lastSuccess.never"] : new Date(source.lastSuccessAt).toLocaleString("ru-RU")}
-      </p>
       {source.issues.length > 0 && (
         <div className="space-y-1 text-sm">
           <p className="font-medium">{ru["sources.issues"]}</p>
           <ul className="list-disc space-y-1 pl-5">
             {source.issues.map((issue) => (
               <li key={`${issue.kind}-${issue.locator}`}>
-                {ru[`source.issue.${issue.kind}`]} <code>{issue.locator}</code>
+                {ru[`source.issue.${issue.kind}`]} <code className="font-mono text-[13px]">{issue.locator}</code>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <div className="space-y-1.5 pt-1">
-        <Label htmlFor={`${id}-path`}>{ru["source.manual.label"]}</Label>
-        <div className="flex max-w-xl flex-wrap gap-2">
-          <Input id={`${id}-path`} value={path} onChange={(e) => setPath(e.target.value)} />
-          <Button variant="outline" disabled={busy || path.trim() === ""} onClick={() => applyPath.mutate()}>
-            {ru["sources.applyPath"]}
-          </Button>
-        </div>
-      </div>
-      <div>
-        <Button variant="outline" disabled={busy} onClick={() => sync.mutate()}>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button variant="outline" disabled={busy} loading={sync.isPending && sync.variables === undefined} onClick={() => sync.mutate()}>
           {ru["sources.sync"]}
         </Button>
+        <Button variant="outline" disabled={busy} loading={sync.isPending && sync.variables?.rescan === true} onClick={() => sync.mutate({ rescan: true })}>
+          {ru["sources.rescan"]}
+        </Button>
       </div>
-      {error && <p role="alert">{errorText(error)}</p>}
+      <p className="text-xs text-muted-foreground">{ru["sources.rescan.warning"]}</p>
+      {error && <p role="alert" className="text-sm">{errorText(error)}</p>}
+
+      <details open={diagnostic.status !== "ok"} className="pt-1">
+        <summary className="cursor-pointer text-sm font-medium">{ru["sources.manual.open"]}</summary>
+        <SettingRow label={ru["source.manual.label"]} htmlFor={`${id}-path`}>
+          <div className="flex flex-wrap gap-2">
+            <Input id={`${id}-path`} value={path} onChange={(e) => setPath(e.target.value)} />
+            <Button variant="outline" disabled={busy || path.trim() === ""} loading={applyPath.isPending} onClick={() => applyPath.mutate()}>
+              {ru["sources.applyPath"]}
+            </Button>
+          </div>
+        </SettingRow>
+      </details>
+      <p className="text-xs text-muted-foreground">
+        {ru["sources.parser"]} {source.parserVersion}
+      </p>
     </li>
   );
 }

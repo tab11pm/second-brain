@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginDto, PluginModule } from "@second-brain/plugin-sdk";
+import type { ReactNode } from "react";
+import type { PluginDto, PluginModule, UiPageProps } from "@second-brain/plugin-sdk";
 import pluginTemplate from "@second-brain/example-plugin-template";
 import { Toaster } from "@second-brain/ui";
-import { Routes } from "react-router";
+import { Routes, useLocation } from "react-router";
 import { appRouteElements } from "./routes";
 import { createFakeCore, renderWithApp } from "./testing/fake-core";
 
@@ -64,9 +65,110 @@ describe("plugin page", () => {
       </>,
       { core, route: "/p/dashboard", uiPlugins: [dashboard] },
     );
-    expect(await screen.findByRole("heading", { level: 1, name: "Состояние" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Обработка" })).toBeTruthy();
     expect(screen.queryByText("dashboard")).toBeNull();
     // Sonner repeats the message in its live region, so the notice is found as "at least one".
     expect(await screen.findAllByText("Страница плагина недоступна: плагин отключён или не установлен.")).not.toHaveLength(0);
+  });
+});
+
+// Shows where the app is, so open() targets can be checked.
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="loc">{pathname + search}</output>;
+}
+
+const dashboardModule = (props: {
+  layout?: "page" | "panes";
+  targets?: unknown[];
+  Body?: (p: UiPageProps) => ReactNode;
+}): PluginModule => ({
+  manifest: { id: "dashboard" } as PluginModule["manifest"],
+  uiPage: {
+    navLabel: "Обзор",
+    layout: props.layout,
+    Component: (p: UiPageProps) =>
+      props.Body ? (
+        props.Body(p)
+      ) : (
+        <div>
+          {p.heading}
+          {(props.targets ?? []).map((t, i) => (
+            <button key={i} type="button" onClick={() => p.open(t as never)}>
+              открыть {i}
+            </button>
+          ))}
+        </div>
+      ),
+  },
+});
+
+const renderDashboard = (module: PluginModule) => {
+  const core = createFakeCore({ listPlugins: async () => [dto({ id: "dashboard", name: "Обзор", state: "enabled" })] });
+  renderWithApp(
+    <>
+      <LocationProbe />
+      <Routes>{appRouteElements}</Routes>
+    </>,
+    { core, route: "/p/dashboard", uiPlugins: [module] },
+  );
+};
+
+describe("plugin page layout", () => {
+  it("page layout: the app draws the h1 and still passes heading", async () => {
+    const heading = vi.fn();
+    renderDashboard(dashboardModule({ Body: (p) => (heading(p.heading), <p>тело</p>) }));
+    expect(await screen.findByText("тело")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Обзор" })).toBeTruthy();
+    expect(heading).toHaveBeenCalled();
+  });
+
+  it("panes layout: the app draws no h1, the page places the heading it gets", async () => {
+    renderDashboard(dashboardModule({ layout: "panes", Body: (p) => <section aria-label="тело">{p.heading}</section> }));
+    const h1 = await screen.findByRole("heading", { level: 1, name: "Обзор" });
+    expect(h1.closest("section")?.getAttribute("aria-label")).toBe("тело");
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    await waitFor(() => expect(document.activeElement).toBe(h1));
+  });
+
+  it("open({ record }) goes to search with that record selected", async () => {
+    renderDashboard(dashboardModule({ layout: "panes", targets: [{ record: "card-7" }] }));
+    fireEvent.click(await screen.findByRole("button", { name: "открыть 0" }));
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe("/search?id=card-7"));
+  });
+
+  it.each([
+    [{ screen: "search" }, "/search"],
+    [{ screen: "projects" }, "/projects"],
+    [{ screen: "status" }, "/status"],
+    [{ screen: "model" }, "/settings/model"],
+  ])("open(%j) goes to %s", async (target, path) => {
+    renderDashboard(dashboardModule({ layout: "panes", targets: [target] }));
+    fireEvent.click(await screen.findByRole("button", { name: "открыть 0" }));
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe(path));
+  });
+
+  it.each([null, "search", {}, { screen: "settings" }, { screen: "__proto__" }, { record: "" }, { record: 5 }])(
+    "open(%j) with an unknown target does nothing",
+    async (target) => {
+      renderDashboard(dashboardModule({ layout: "panes", targets: [target] }));
+      fireEvent.click(await screen.findByRole("button", { name: "открыть 0" }));
+      expect(screen.getByTestId("loc").textContent).toBe("/p/dashboard");
+      expect(screen.getByRole("heading", { level: 1, name: "Обзор" })).toBeTruthy();
+    },
+  );
+
+  it("an error inside a panes page shows the boundary on a readable panel", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderDashboard(
+      dashboardModule({
+        layout: "panes",
+        Body: () => {
+          throw new Error("boom");
+        },
+      }),
+    );
+    const title = await screen.findByText("Страница не отрисовалась");
+    expect(title.closest(".panel-read")).not.toBeNull();
   });
 });

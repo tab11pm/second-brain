@@ -4,6 +4,7 @@ import { Badge, Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
+import { SettingRow } from "../Settings/SettingRow";
 import { PluginFacts } from "./PluginFacts";
 import { refreshPlugins } from "./refresh";
 import { RemovePlugin } from "./RemovePlugin";
@@ -23,45 +24,65 @@ export function PluginItem({ plugin: p }: { plugin: PluginDto }) {
   const canEnable = !blocked && (p.state === "installed" || p.state === "disabled" || p.state === "error");
   const canDisable = !blocked && (p.state === "enabled" || p.state === "error");
   const enableLabel = p.state === "error" ? ru["plugins.retry"]! : ru["plugins.enable"]!;
+  const kinds = p.capabilities.map((c) => ru[`plugin.capability.${c}`]).join(", ");
 
   return (
-    <li className="space-y-3 rounded-md border bg-card p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{p.name}</h2>
-        {p.builtIn && <Badge variant="secondary">{ru["plugins.builtIn"]}</Badge>}
-      </div>
-      <p className="text-sm">{p.description}</p>
-      <PluginFacts facts={p} />
-      <p className="text-sm">
-        {ru["plugins.state"]} {ru[`plugins.state.${p.state}`]}
-      </p>
-      {p.error && <p className="text-sm">{ru[`error.${p.error.code}`] ?? p.error.message}</p>}
-      <div className="flex flex-wrap gap-2">
-        {canEnable && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            aria-label={`${enableLabel}: ${p.name}`}
-            onClick={() => enable.mutate()}
-          >
-            {enableLabel}
-          </Button>
-        )}
-        {canDisable && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            aria-label={`${ru["plugins.disable"]}: ${p.name}`}
-            onClick={() => disable.mutate()}
-          >
-            {ru["plugins.disable"]}
-          </Button>
-        )}
-        <RemovePlugin plugin={p} />
-      </div>
-      {error && <p role="alert">{errorText(error)}</p>}
+    <li>
+      <SettingRow
+        label={
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[15px] font-bold">{p.name}</h2>
+            {p.builtIn && <Badge variant="secondary">{ru["plugins.builtIn"]}</Badge>}
+          </div>
+        }
+        hint={
+          <>
+            {p.description && <p className="text-sm text-foreground">{p.description}</p>}
+            <p>
+              {kinds} · {ru["plugins.field.version"]} {p.version}
+            </p>
+            <p className="text-sm text-foreground">
+              {ru["plugins.state"]} {ru[`plugins.state.${p.state}`]}
+            </p>
+            {p.error && <p className="text-sm text-foreground">{ru[`error.${p.error.code}`] ?? p.error.message}</p>}
+            <details className="pt-1 text-sm text-foreground">
+              <summary className="cursor-pointer">{ru["plugins.facts.title"]}</summary>
+              <div className="pt-2">
+                <PluginFacts facts={p} />
+              </div>
+            </details>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {canEnable && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              loading={enable.isPending}
+              aria-label={`${enableLabel}: ${p.name}`}
+              onClick={() => enable.mutate()}
+            >
+              {enableLabel}
+            </Button>
+          )}
+          {canDisable && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              loading={disable.isPending}
+              aria-label={`${ru["plugins.disable"]}: ${p.name}`}
+              onClick={() => disable.mutate()}
+            >
+              {ru["plugins.disable"]}
+            </Button>
+          )}
+          <RemovePlugin plugin={p} />
+        </div>
+        {error && <p role="alert" className="text-sm">{errorText(error)}</p>}
+      </SettingRow>
     </li>
   );
 }

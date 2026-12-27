@@ -14,6 +14,18 @@ export default defineConfig({
     outDir: "dist/renderer",
     emptyOutDir: false,
     assetsInlineLimit: 0,
-    rollupOptions: { input: resolve(root, "electron.html") },
+    rollupOptions: {
+      input: {
+        index: resolve(root, "electron.html"),
+        "shared/react": resolve(root, "src/shared/react.ts"),
+        "shared/react-jsx-runtime": resolve(root, "src/shared/react-jsx-runtime.ts"),
+        "shared/react-dom": resolve(root, "src/shared/react-dom.ts"),
+        "shared/react-dom-client": resolve(root, "src/shared/react-dom-client.ts"),
+        "shared/ui": resolve(root, "src/shared/ui.ts"),
+        "shared/plugin-sdk": resolve(root, "src/shared/plugin-sdk.ts"),
+      },
+      output: { entryFileNames: "[name].js", chunkFileNames: "assets/[name]-[hash].js" },
+      preserveEntrySignatures: "strict",
+    },
   },
 });

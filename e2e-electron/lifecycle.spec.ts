@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { hostPids as coreHostPids, livePids, makeProfile, startApp } from "./electron-app";
+import { hostPids as coreHostPids, livePids, makeProfile, menuLink, openSettings, startApp, STATUS_LEAD } from "./electron-app";
 
 let app: ElectronApplication | undefined;
 let profile: string | undefined;
@@ -12,7 +12,7 @@ async function launch(profileDir: string): Promise<Page> {
   const started = await startApp(profileDir);
   app = started.app;
   userData = await app.evaluate(({ app }) => app.getPath("userData"));
-  await expect(started.page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(started.page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   return started.page;
 }
 
@@ -57,7 +57,7 @@ test.afterEach(async () => {
 test("memory key storage warns on the model screen", async () => {
   profile = makeProfile();
   const page = await launch(profile);
-  await page.getByRole("link", { name: "Модель", exact: true }).click();
+  await openSettings(page, "Модель");
   await expect(
     page.getByText("Системное хранилище ключей недоступно. Ключ будет храниться только до выхода из приложения."),
   ).toBeVisible();
@@ -89,7 +89,7 @@ test("escape on the close dialog keeps the window", async () => {
   await stubCloseDialog(2);
   expect(await closeWindow()).toBe(1);
   await expect.poll(() => windowCount()).toBe(1);
-  await expect(page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   expect(existsSync(join(userData, "shell.json"))).toBe(false);
 });
 
@@ -103,7 +103,8 @@ test("host crash shows the error and restart works", async () => {
   await expect(page.getByRole("alertdialog").getByText("Ядро остановилось")).toBeVisible();
   await page.getByRole("button", { name: "Перезапустить" }).click();
   await expect(page.getByRole("alertdialog")).toBeHidden();
-  await expect(page.getByText(/Очередь (работает|на паузе)/).first()).toBeVisible();
+  await menuLink(page, "Обработка").click();
+  await expect(page.getByRole("main").getByText(STATUS_LEAD)).toBeVisible();
   await expect.poll(() => hostPids().filter((pid) => pid !== oldHost)).not.toEqual([]);
 });
 
@@ -148,5 +149,5 @@ test("blocks navigation and new windows", async () => {
   await page.waitForTimeout(1000);
   expect(page.url()).toMatch(/^app:\/\/host\//);
   // The cancelled load leaves Playwright waiting on navigation, so the screen is read from the DOM instead.
-  await expect.poll(() => page.evaluate(() => document.querySelector("h1")?.textContent)).toBe("Состояние");
+  await expect.poll(() => page.evaluate(() => document.querySelector("h1")?.textContent)).toBe("Поиск");
 });

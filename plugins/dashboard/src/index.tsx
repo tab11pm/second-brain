@@ -16,5 +16,5 @@ const manifest: PluginManifest = {
 
 export default definePlugin({
   manifest,
-  uiPage: { navLabel: strings.navLabel, Component: DashboardPage },
+  uiPage: { navLabel: strings.navLabel, layout: "panes", Component: DashboardPage },
 });

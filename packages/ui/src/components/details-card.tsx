@@ -80,8 +80,10 @@ export function DetailsCard(props: DetailsCardProps) {
       const style = document.createElement("style");
       style.dataset.sbTokens = "";
       style.textContent =
-        ".dd-demo{width:100%;--dd-ink:var(--card);--dd-hover:var(--muted);--dd-edge:var(--border);--dd-text:var(--foreground);--dd-muted:var(--muted-foreground);--dd-accent:var(--primary);--dd-focus:var(--ring)}" +
-        ".dd-scene{height:auto;display:block}.dd-card{height:100%;box-sizing:border-box}";
+        ".dd-demo{width:100%;--dd-ink:var(--card);--dd-hover:var(--muted);--dd-edge:var(--border);--dd-text:var(--foreground);--dd-muted:var(--muted-foreground);--dd-accent:var(--link);--dd-focus:var(--ring)}" +
+        ".dd-scene{height:auto;display:block}.dd-card{height:100%;box-sizing:border-box;border-color:var(--border)}" +
+        // The vendored button has a hardcoded grey fill; the wrapper binds it to the kit tokens.
+        ".dd-demo .dd-button{background:var(--secondary);color:var(--foreground)}.dd-demo .dd-button:hover{background:var(--accent)}";
       root.append(style);
     }
     if (!listening.has(root)) {

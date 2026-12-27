@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { SbError } from "@second-brain/plugin-sdk";
-import { Alert, AlertDescription, AlertTitle, Button, Skeleton } from "@second-brain/ui";
+import { Alert, AlertDescription, AlertTitle, Button, Skeleton, Spinner } from "@second-brain/ui";
 import { ru } from "../i18n/ru";
 
 export type EmptyKind = "no_data" | "no_selected_projects" | "no_matches" | "source_unavailable";
@@ -21,7 +21,10 @@ export function ScreenState({
   if (query.isPending) {
     return (
       <div className="space-y-3">
-        <p role="status">{ru["state.loading"]}</p>
+        <p role="status" className="flex items-center gap-2">
+          <Spinner />
+          {ru["state.loading"]}
+        </p>
         <Skeleton className="h-6 w-1/3" />
         <Skeleton className="h-24 w-full" />
       </div>

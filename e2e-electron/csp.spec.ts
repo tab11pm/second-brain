@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { makeProfile, startApp } from "./electron-app";
+import { makeProfile, menuLink, openSettings, startApp } from "./electron-app";
 
 // Collects every CSP violation of the document, from before its first script runs.
 const collector = () => {
@@ -44,17 +44,20 @@ test.afterEach(async () => {
 
 test("no CSP violations across all screens", async () => {
   const page = await launch();
-  const screens = ["Состояние", "Поиск", "Проекты и источники", "Плагины", "Модель", "MCP", "Данные"];
-  for (const name of screens) {
-    await page.getByRole("link", { name, exact: true }).click();
+  for (const name of ["Поиск", "Проекты", "Обработка"]) {
+    await menuLink(page, name).click();
     await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   }
+  for (const section of ["Источники", "Плагины", "Модель", "Подключение агентов", "Данные и копии"]) {
+    await openSettings(page, section);
+    await expect(page.getByRole("heading", { level: 1, name: section, exact: true })).toBeVisible();
+  }
 
-  // Status and Model mount a DetailsCard; the plugin page sends a toast (sonner) to the status screen.
-  await page.getByRole("link", { name: "Состояние", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Последние ошибки" })).toBeVisible();
-  await page.getByRole("link", { name: "Модель", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Провайдер" })).toBeVisible();
+  // Status renders its stage table and Model a DetailsCard; the plugin page sends a toast (sonner) to the status screen.
+  await menuLink(page, "Обработка").click();
+  await expect(page.getByRole("heading", { level: 2, name: "По этапам" })).toBeVisible();
+  await openSettings(page, "Модель");
+  await expect(page.getByRole("heading", { name: "Расход" })).toBeVisible();
   await page.evaluate(() => {
     history.pushState(null, "", "/p/missing");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -70,7 +73,7 @@ test("no CSP violations across all screens", async () => {
 
 test("inline script is blocked", async () => {
   const page = await launch();
-  await expect(page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   await page.evaluate(() => {
     const s = document.createElement("script");
     s.textContent = "window.__ran = 1";

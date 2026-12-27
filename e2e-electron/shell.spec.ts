@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { appDir, livePids, makeProfile, startApp, utilityTree } from "./electron-app";
+import { appDir, livePids, makeProfile, menuLink, startApp, STATUS_LEAD, utilityTree } from "./electron-app";
 
 let app: ElectronApplication | undefined;
 let profile: string | undefined;
@@ -20,15 +20,16 @@ test.afterEach(async () => {
   profile = undefined;
 });
 
-test("opens the window on app://host and shows the status screen", async () => {
+test("opens the window on app://host and shows the search screen", async () => {
   const page = await launch();
   expect(page.url()).toMatch(/^app:\/\/host\//);
-  await expect(page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
 });
 
 test("core host answers through the channel", async () => {
   const page = await launch();
-  await expect(page.getByText(/Очередь (работает|на паузе)/).first()).toBeVisible();
+  await menuLink(page, "Обработка").click();
+  await expect(page.getByRole("main").getByText(STATUS_LEAD)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -44,9 +45,22 @@ test("quit stops the core host", async () => {
   await expect.poll(() => livePids(hosts)).toEqual([]);
 });
 
+test("the window has titleBarOverlay in effect", async () => {
+  const page = await launch();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
+  // The overlay API exists only when the window really has titleBarOverlay; headless it may be missing.
+  const visible = await page.evaluate(() => (navigator as { windowControlsOverlay?: { visible: boolean } }).windowControlsOverlay?.visible ?? null);
+  if (visible !== null) {
+    expect(visible).toBe(true);
+    return;
+  }
+  const drag = await page.getByRole("banner").evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region"));
+  expect(drag).toBe("drag");
+});
+
 test("tray icon is a real image in the build", async () => {
   const page = await launch();
-  await expect(page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   const icon = join(appDir, "electron", "assets", "tray.png");
   const empty = await app!.evaluate(({ nativeImage }, p) => nativeImage.createFromPath(p).isEmpty(), icon);
   expect(empty).toBe(false);
@@ -54,7 +68,7 @@ test("tray icon is a real image in the build", async () => {
 
 test("the page is denied permission requests", async () => {
   const page = await launch();
-  await expect(page.getByRole("heading", { name: "Состояние" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   const result = await page.evaluate(() => Notification.requestPermission());
   expect(result).toBe("denied");
 });
