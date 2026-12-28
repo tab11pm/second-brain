@@ -199,7 +199,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     const entry = providers().find((e) => e.id === q.pluginId);
     const llm = entry?.module.llmProvider;
     const executablePath = q.executablePath ?? "";
-    if (!entry || !llm || !validExecutablePath(executablePath)) {
+    if (!entry || !llm || !validExecutablePath(executablePath, llm.executable)) {
       throw new SbError({ code: "invalid_settings", message: "Провайдер не выбран или выключен", retryable: false });
     }
     if (!llm.listModels) return [];
@@ -388,6 +388,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
             id: e.id,
             name: e.module.manifest.name,
             auth: e.module.llmProvider?.auth ?? "api-key",
+            executable: e.module.llmProvider?.executable ?? "",
             hasKey: await hasKeyFor(e),
             settings: await formRow(e.id, row, entry?.id),
           })),
@@ -401,7 +402,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       const entry = providers().find((e) => e.id === pluginId);
       if (!entry) throw new SbError({ code: "invalid_settings", message: "Провайдер не выбран или выключен", retryable: false });
       const auth = entry.module.llmProvider?.auth ?? "api-key";
-      validateProviderSettings(s, auth);
+      validateProviderSettings(s, auth, entry.module.llmProvider?.executable);
       const next = toProviderRow(s, pluginId);
       // Only an api-key provider has a key; an omitted key keeps the current one, an empty one clears it.
       const key = auth === "api-key" ? s.apiKey : undefined;

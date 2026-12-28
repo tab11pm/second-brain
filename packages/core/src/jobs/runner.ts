@@ -1,4 +1,4 @@
-import { SbError, toSerializedError } from "@second-brain/plugin-sdk";
+import { toSerializedError } from "@second-brain/plugin-sdk";
 import type { Repository } from "../repository";
 import type { JobRow } from "../rows";
 import { QUOTA_HOLD_MS, startBlockedReason, transition, type JobEvent } from "./machine";
@@ -29,7 +29,8 @@ export interface Runner {
   clearQuotaHold(): void;
 }
 
-const quotaExceeded = (e: unknown) => e instanceof SbError && e.code === "quota_exceeded";
+// Not instanceof: an external plugin bundles its own SbError class.
+const quotaExceeded = (e: unknown) => toSerializedError(e).code === "quota_exceeded";
 
 interface Lane {
   inFlight: Promise<void> | null;

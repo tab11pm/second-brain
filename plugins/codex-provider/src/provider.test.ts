@@ -436,3 +436,9 @@ describe.skipIf(process.platform === "win32")("codex provider: model list", () =
     }
   });
 });
+
+describe("codex provider: executable", () => {
+  it("declares codex as the program its path must name", () => {
+    expect(createCodexProvider({ env: {}, home: "/h", platform: "linux" }).llmProvider?.executable).toBe("codex");
+  });
+});

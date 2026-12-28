@@ -155,6 +155,7 @@ export interface GenerateResult {
 export interface LlmProviderCapability {
   auth?: "api-key" | "none"; // default "api-key"; "none" needs no key, URL or model
   defaults?: { timeoutMs: number; maxInputChars: number }; // the settings of this provider's first save
+  executable?: string; // base name of the local program it runs, e.g. "codex"; see below
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
   listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;
   generate(
@@ -171,7 +172,7 @@ export interface ModelOption {
 }
 ```
 
-Несколько провайдеров могут быть включены одновременно; активен один, его выбирает пользователь. Ключ сохраняется только для того провайдера, для которого введён, и не передаётся другим `api-key` провайдерам. Провайдер с `auth: "none"` получает пустые `apiKey`, `baseUrl` и `model`; `executablePath` — пустая строка или абсолютный путь к файлу `codex` / `codex.exe`.
+Несколько провайдеров могут быть включены одновременно; активен один, его выбирает пользователь. Ключ сохраняется только для того провайдера, для которого введён, и не передаётся другим `api-key` провайдерам. Провайдер с `auth: "none"` получает пустые `apiKey`, `baseUrl` и `model`; `executablePath` — пустая строка или абсолютный путь к файлу с именем `executable` или `executable.exe` (например `codex` / `codex.exe`). Провайдер без `executable` принимает только пустую строку, а поле пути в форме для него не показывается. Имя, кроме букв, цифр, `.`, `_` и `-`, считается отсутствующим. В `ProviderOptionDto` поле `executable` содержит это имя или пустую строку.
 
 `apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` и `listModels` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
 

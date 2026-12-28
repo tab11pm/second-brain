@@ -78,6 +78,7 @@ export interface ModelOption {
 export interface LlmProviderCapability {
   auth?: "api-key" | "none"; // "api-key" by default; "none" providers need no key, URL or model
   defaults?: { timeoutMs: number; maxInputChars: number }; // used for a provider's first saved settings
+  executable?: string; // base name of the local program this provider runs, e.g. "codex"; a path must name it
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
   // Optional: a provider without it offers no model list. Called with unsaved form values, never stores anything.
   listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;

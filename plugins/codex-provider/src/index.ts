@@ -97,6 +97,7 @@ export function createCodexProvider(o: CodexProviderOptions = {}): PluginModule 
 
   const llmProvider: LlmProviderCapability = {
     auth: "none",
+    executable: "codex",
     defaults: { timeoutMs: 300_000, maxInputChars: 40_000 },
 
     async testConnection(_ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal) {

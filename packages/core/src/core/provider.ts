@@ -76,13 +76,16 @@ export function withoutExecutablePath(row: SettingRow): SettingRow {
   return { ...row, value: { ...(row.value as object), executablePath: "" } };
 }
 
-// The stored path is later run as a child process, so only a Codex executable is accepted.
-export function validExecutablePath(executablePath: string): boolean {
-  return executablePath === "" || (ABSOLUTE_PATH.test(executablePath) && CODEX_FILE.test(executablePath));
+// The stored path is later run as a child process, so only the provider's own program is accepted.
+export function validExecutablePath(executablePath: string, executable: string | undefined): boolean {
+  if (executablePath === "") return true;
+  if (executable === undefined || !EXECUTABLE_NAME.test(executable)) return false;
+  const fileName = executablePath.split(/[\\/]/).pop();
+  return ABSOLUTE_PATH.test(executablePath) && (fileName === executable || fileName === `${executable}.exe`);
 }
 
 // The settings come from the UI, so they are checked here before anything is stored.
-export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-key" | "none"): void {
+export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-key" | "none", executable: string | undefined): void {
   const ok =
     (auth === "none" || (s.baseUrl.trim() !== "" && s.model.trim() !== "")) &&
     Number.isFinite(s.timeoutMs) &&
@@ -90,12 +93,13 @@ export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-ke
     Number.isFinite(s.maxInputChars) &&
     s.maxInputChars >= 200 &&
     (s.tokenLimit === null || (Number.isFinite(s.tokenLimit) && s.tokenLimit > 0)) &&
-    validExecutablePath(s.executablePath ?? "");
+    validExecutablePath(s.executablePath ?? "", executable);
   if (!ok) throw new SbError({ code: "invalid_settings", message: "Настройки провайдера некорректны", retryable: false });
 }
 
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
-const CODEX_FILE = /[\\/]codex(\.exe)?$/;
+// Names with other characters are not programs we can match, so they count as no executable.
+const EXECUTABLE_NAME = /^[a-z0-9._-]+$/i;
 
 // Built field by field so the key can never end up in the stored row.
 export function toProviderRow(s: ProviderSettingsInput, pluginId: string): ProviderSettingsRow {

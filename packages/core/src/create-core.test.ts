@@ -475,17 +475,70 @@ describe("provider selection", () => {
     await expect(core.saveProviderSettings({ ...SETTINGS, pluginId: "nope" })).rejects.toMatchObject({ code: "invalid_settings" });
   });
 
-  test("executable path must be an absolute path to codex", async () => {
+  test("a provider without an executable accepts no program path", async () => {
     const core = await createCore(setup({ extraProviders: [LOCAL] }).deps);
-    await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "/usr/bin/node" })).rejects.toMatchObject({ code: "invalid_settings" });
-    await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "codex" })).rejects.toMatchObject({ code: "invalid_settings" });
-    await core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "/home/u/.local/bin/codex" });
+    await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "/home/u/.local/bin/codex" })).rejects.toMatchObject({ code: "invalid_settings" });
+    await core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "" });
+  });
+
+  describe("the program path is checked by the provider's executable name", () => {
+    const EXECUTABLE = (name: string) =>
+      definePlugin({
+        manifest: manifest(`llm.${name}`, "llm-provider"),
+        llmProvider: { ...createFakeProvider(), auth: "none", executable: name },
+      });
+    const CODEX = EXECUTABLE("codex");
+    const CLAUDE = EXECUTABLE("claude");
+
+    test.each(["/home/u/.local/bin/codex", "/usr/local/bin/codex.exe", "C:\\tools\\codex.exe"])("accepts %s for codex", async (executablePath) => {
+      const core = await createCore(setup({ extraProviders: [CODEX] }).deps);
+      await core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.codex", executablePath });
+      expect(await core.getProviderSettings()).toMatchObject({ executablePath });
+    });
+
+    test.each(["/usr/bin/node", "codex", "/home/u/bin/claude", "/home/u/bin/codex.sh", "/home/u/bin/mycodex"])("rejects %s for codex", async (executablePath) => {
+      const core = await createCore(setup({ extraProviders: [CODEX] }).deps);
+      await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.codex", executablePath })).rejects.toMatchObject({ code: "invalid_settings" });
+    });
+
+    test("claude accepts its own program and rejects codex", async () => {
+      const core = await createCore(setup({ extraProviders: [CLAUDE] }).deps);
+      await core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.claude", executablePath: "/home/u/.local/bin/claude" });
+      await core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.claude", executablePath: "/opt/claude.exe" });
+      await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.claude", executablePath: "/usr/bin/codex" })).rejects.toMatchObject({
+        code: "invalid_settings",
+      });
+    });
+
+    test("an executable name with other characters counts as none", async () => {
+      const core = await createCore(setup({ extraProviders: [EXECUTABLE("cla ude")] }).deps);
+      await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.cla ude", executablePath: "/x/cla ude" })).rejects.toMatchObject({
+        code: "invalid_settings",
+      });
+    });
+
+    test("the list check uses the same name, and the form lists the executable of each provider", async () => {
+      const core = await createCore(setup({ extraProviders: [CLAUDE, CODEX] }).deps);
+      expect(await core.listModels({ pluginId: "llm.claude", baseUrl: "", executablePath: "/x/claude" })).toEqual({ ok: true, models: [] });
+      expect(await core.listModels({ pluginId: "llm.claude", baseUrl: "", executablePath: "/x/codex" })).toMatchObject({
+        ok: false,
+        error: { code: "invalid_settings" },
+      });
+      const { providers } = await core.getProviderSettings();
+      expect(providers.find((p) => p.id === "llm.claude")).toMatchObject({ executable: "claude" });
+      expect(providers.find((p) => p.id === "llm.codex")).toMatchObject({ executable: "codex" });
+      expect(providers.find((p) => p.id === "llm.fake")).toMatchObject({ executable: "" });
+    });
   });
 
   test("restoreSnapshot drops the executable path", async () => {
-    const { repo, deps } = setup({ extraProviders: [LOCAL] });
+    const CODEX = definePlugin({
+      manifest: manifest("llm.codex", "llm-provider"),
+      llmProvider: { ...createFakeProvider(), auth: "none", executable: "codex" },
+    });
+    const { repo, deps } = setup({ extraProviders: [CODEX] });
     const core = await createCore(deps);
-    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY, executablePath: "/usr/bin/codex" });
+    await core.saveProviderSettings({ ...LOCAL_SETTINGS, pluginId: "llm.codex", executablePath: "/usr/bin/codex" });
     (repo as Repository).swapFrom = async (_path, fixup, afterValidated) => {
       await afterValidated?.();
       await repo.write(fixup);

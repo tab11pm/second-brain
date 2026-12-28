@@ -21,6 +21,14 @@ const POLL_MS = 1000;
 // Codes that point at the model or its provider, so the fix is on the model settings screen.
 const MODEL_CODES = new Set([
   "auth_failed",
+  "codex_not_found",
+  "codex_not_logged_in",
+  "codex_api_key_login",
+  "codex_outdated",
+  "cli_not_found",
+  "cli_not_logged_in",
+  "cli_api_key_login",
+  "cli_outdated",
   "provider_not_configured",
   "provider_unavailable",
   "provider_rejected",

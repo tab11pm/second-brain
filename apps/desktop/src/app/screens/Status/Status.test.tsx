@@ -141,6 +141,15 @@ describe("status screen", () => {
     expect(lines[3]).toBe("и ещё 1");
   });
 
+  it("a CLI provider that is not logged in or has a missing program is a model problem", async () => {
+    renderWithApp(<Status />, {
+      core: createFakeCore({
+        listJobs: async () => [failed("c1", "cli_not_logged_in", "2026-11-11T10:04:00.000Z"), failed("c2", "cli_not_found", "2026-11-11T10:03:00.000Z")],
+      }),
+    });
+    const box = await screen.findByRole("region", { name: "Требует внимания" });
+    expect(within(box).getByRole("link", { name: "Проверить модель" }).getAttribute("href")).toBe("/settings/model");
+  });
   it("retry failed calls retryFailed from the attention box", async () => {
     const retryFailed = vi.fn(async () => {});
     renderWithApp(<Status />, {
@@ -385,7 +394,7 @@ describe("status: quota block", () => {
       }),
     });
     const box = await screen.findByRole("region", { name: "Требует внимания" });
-    expect(within(box).getByText("Лимит подписки ChatGPT исчерпан. Следующая попытка в течение 30 минут.", { exact: false })).toBeTruthy();
+    expect(within(box).getByText("Лимит подписки исчерпан. Следующая попытка в течение 30 минут.", { exact: false })).toBeTruthy();
     fireEvent.click(within(box).getByRole("button", { name: "Повторить сейчас" }));
     await waitFor(() => expect(retryFailed).toHaveBeenCalledTimes(1));
   });
@@ -418,8 +427,8 @@ describe("card failure reasons", () => {
     [{ reason: "not_json" }, "(модель ответила не в формате JSON)"],
     [{ reason: "truncated" }, "(ответ оборвался, уменьшите размер запроса)"],
     [{ reason: "schema", paths: [] }, "(ответ не соответствует схеме)"],
-    [{ reason: "stream" }, "(Codex прислал непонятную служебную строку)"],
-    [{ reason: "no_answer" }, "(Codex завершился без ответа)"],
+    [{ reason: "stream" }, "(программа прислала непонятную служебную строку)"],
+    [{ reason: "no_answer" }, "(программа завершилась без ответа)"],
     [{ reason: "too_large" }, "(ответ слишком большой)"],
   ])("reason %j reads as %s", async (details, text) => {
     renderWithApp(<Status />, { core: createFakeCore({ listJobs: async () => [invalid("s1", details)] }) });

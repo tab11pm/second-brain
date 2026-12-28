@@ -47,21 +47,30 @@ async function isRunnable(file: string, platform: NodeJS.Platform): Promise<bool
 }
 
 // A configured path is used as is or fails: no fallback to a program found elsewhere.
+export async function findProgram(o: {
+  name: string;
+  executablePath?: string;
+  env: NodeJS.ProcessEnv;
+  home: string;
+  platform: NodeJS.Platform;
+}): Promise<string | null> {
+  if (o.executablePath) return (await isRunnable(o.executablePath, o.platform)) ? o.executablePath : null;
+  // On Windows only the .exe is looked for: a .cmd file cannot run without a shell.
+  const name = o.platform === "win32" ? `${o.name}.exe` : o.name;
+  for (const dir of searchDirs(o.env, o.home)) {
+    const candidate = join(dir, name);
+    if (await isRunnable(candidate, o.platform)) return candidate;
+  }
+  return null;
+}
+
 export async function findCodex(o: {
   executablePath?: string;
   env: NodeJS.ProcessEnv;
   home: string;
   platform: NodeJS.Platform;
 }): Promise<string> {
-  if (o.executablePath) {
-    if (await isRunnable(o.executablePath, o.platform)) return o.executablePath;
-    throw codexError("codex_not_found");
-  }
-  // On Windows only the .exe is looked for: a .cmd file cannot run without a shell.
-  const name = o.platform === "win32" ? "codex.exe" : "codex";
-  for (const dir of searchDirs(o.env, o.home)) {
-    const candidate = join(dir, name);
-    if (await isRunnable(candidate, o.platform)) return candidate;
-  }
-  throw codexError("codex_not_found");
+  const found = await findProgram({ ...o, name: "codex" });
+  if (found === null) throw codexError("codex_not_found");
+  return found;
 }
