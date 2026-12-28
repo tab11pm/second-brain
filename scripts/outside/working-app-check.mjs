@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer as createPortServer } from "node:net";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -9,6 +10,13 @@ import { chromium } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const windows = process.platform === "win32";
+// Electron keeps the profile in the real %APPDATA% on Windows, so this check runs only in CI, and only before that profile exists.
+const windowsProfile = windows && process.env.APPDATA ? join(process.env.APPDATA, "second-brain") : "";
+if (windows && (!process.env.CI || !windowsProfile || existsSync(windowsProfile))) {
+  console.error(`The Windows check runs only in CI, and only when no profile exists yet at ${windowsProfile || "%APPDATA%\\second-brain"}.`);
+  process.exit(1);
+}
 const binary = resolve(process.env.SB_APP_BIN ?? join(root, "apps/desktop/release/linux-unpacked/second-brain"));
 const work = await mkdtemp(join(tmpdir(), "second-brain-working-app-"));
 const home = join(work, "home");
@@ -16,7 +24,7 @@ const config = join(work, "config");
 const cache = join(work, "cache");
 const runtime = join(work, "runtime");
 const codexHome = join(home, ".codex");
-const profile = join(config, "second-brain");
+const profile = windows ? windowsProfile : join(config, "second-brain");
 const screenshotPath = resolve(process.env.SB_SCREENSHOT ?? join(tmpdir(), `second-brain-working-app-${process.pid}.png`));
 const fixtureText = "The atlas service uses a PostgreSQL connection pool for deployment.";
 let appProcess;
@@ -90,6 +98,7 @@ async function launch() {
     XDG_DATA_HOME: join(home, ".local", "share"),
     XDG_STATE_HOME: join(home, ".local", "state"),
     XDG_RUNTIME_DIR: runtime,
+    ...(windows ? { USERPROFILE: home } : {}),
   };
   if (process.env.WAYLAND_DISPLAY && !isAbsolute(process.env.WAYLAND_DISPLAY) && process.env.XDG_RUNTIME_DIR) {
     env.WAYLAND_DISPLAY = join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
@@ -106,7 +115,8 @@ async function launch() {
     `--remote-debugging-port=${port}`,
     "--password-store=basic_text",
   ];
-  appProcess = spawn(binary, args, { cwd: work, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  // Process groups exist only on POSIX; on Windows the app is stopped by its pid with taskkill.
+  appProcess = spawn(binary, args, { cwd: work, env, detached: !windows, stdio: ["ignore", "pipe", "pipe"] });
   appProcess.stdout.setEncoding("utf8");
   appProcess.stderr.setEncoding("utf8");
   appProcess.stdout.on("data", (chunk) => { appLog += chunk; });
@@ -166,7 +176,7 @@ try {
   let page = await launch();
   const database = join(profile, "data", "second-brain.db");
   const dataDirectory = await stat(dirname(database));
-  if ((dataDirectory.mode & 0o777) !== 0o700 || !(await stat(database)).isFile()) throw new Error("SQLite database or private data directory is missing");
+  if ((!windows && (dataDirectory.mode & 0o777) !== 0o700) || !(await stat(database)).isFile()) throw new Error("SQLite database or private data directory is missing");
   await page.getByRole("heading", { level: 1, name: "Какие проекты запомнить?" }).waitFor();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Дальше" }).click();
@@ -206,7 +216,7 @@ try {
     { jsonrpc: "2.0", id: 2, method: "tools/list" },
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search", arguments: { query: "PostgreSQL connection pool", limit: 5 } } },
   ].map((item) => JSON.stringify(item)).join("\n") + "\n";
-  const bridgeEnv = { ...process.env, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: join(home, ".claude"), XDG_CONFIG_HOME: config, XDG_RUNTIME_DIR: runtime };
+  const bridgeEnv = { ...process.env, HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: join(home, ".claude"), XDG_CONFIG_HOME: config, XDG_RUNTIME_DIR: runtime, ...(windows ? { USERPROFILE: home } : {}) };
   if (binary.endsWith(".AppImage")) bridgeEnv.APPIMAGE = binary;
   else delete bridgeEnv.APPIMAGE;
   const bridge = spawnSync(mcp.command, [...mcp.args], {
@@ -248,7 +258,10 @@ try {
   process.exitCode = 1;
 } finally {
   if (browser) await browser.close().catch((error) => console.warn(`Browser cleanup: ${error.message}`));
-  if (appProcess && appProcess.exitCode === null && appProcess.signalCode === null) {
+  if (appProcess && appProcess.exitCode === null && appProcess.signalCode === null && windows) {
+    // /T also stops the app's child processes, which have no group to be killed through here.
+    spawnSync("taskkill", ["/pid", String(appProcess.pid), "/T", "/F"], { stdio: "ignore" });
+  } else if (appProcess && appProcess.exitCode === null && appProcess.signalCode === null) {
     try { process.kill(-appProcess.pid, "SIGTERM"); } catch (error) {
       if (error.code !== "ESRCH") console.warn(`Application cleanup: ${error.message}`);
     }
@@ -260,5 +273,6 @@ try {
     }
   }
   await new Promise((resolveClose) => modelServer?.close(() => resolveClose()) ?? resolveClose());
-  await rm(work, { recursive: true, force: true });
+  // Windows may still hold files of the app for a moment after it exits.
+  await rm(work, { recursive: true, force: true, maxRetries: windows ? 10 : 0, retryDelay: windows ? 500 : 0 });
 }

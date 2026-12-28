@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(desktop, "..", "..");
 const dist = join(desktop, "dist");
-const vite = join(repo, "node_modules", ".bin", "vite");
+// Vite's .bin entry is a shell script on Windows, so its JS entry runs under this same Node.
+const vite = join(repo, "node_modules", "vite", "bin", "vite.js");
 
-const run = (args, cwd) => execFileSync(vite, args, { cwd, stdio: "inherit" });
+const run = (args, cwd) => execFileSync(process.execPath, [vite, ...args], { cwd, stdio: "inherit" });
 
 rmSync(dist, { recursive: true, force: true });
 cpSync(join(desktop, "electron", "assets"), join(dist, "electron", "assets"), { recursive: true });

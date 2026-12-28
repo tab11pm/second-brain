@@ -16,6 +16,25 @@ Node.js/npm нужны для сборки из исходников и пров
 
 ## Установка и запуск
 
+### Готовая сборка
+
+На странице **Releases** репозитория на GitHub скачайте файл для своей системы.
+
+**Linux.** Скачайте `second-brain-<версия>-linux-x86_64.AppImage`, сделайте файл исполняемым и запустите:
+
+```sh
+chmod +x second-brain-*-linux-x86_64.AppImage
+./second-brain-*-linux-x86_64.AppImage
+```
+
+AppImage нужен FUSE 2 (на Arch: `sudo pacman -S fuse2`).
+
+**Windows.** Скачайте `second-brain-<версия>-windows-x64.exe` и запустите его. Сборка не подписана, поэтому SmartScreen покажет предупреждение: нажмите «Подробнее» → «Выполнить в любом случае». Установка идёт для текущего пользователя, без прав администратора.
+
+Установленные сборки хранят данные в своём профиле, отдельно от запуска для разработки.
+
+### Для разработки
+
 ```sh
 npm install
 npm run start:electron
@@ -26,7 +45,7 @@ npm run start:electron
 После `npm run package:linux` собранное приложение можно запустить без Node.js/npm:
 
 ```sh
-./apps/desktop/release/Second\ Brain-0.1.0.AppImage
+./apps/desktop/release/second-brain-0.1.0-linux-x86_64.AppImage
 ```
 
 Для распакованной сборки:
@@ -34,6 +53,8 @@ npm run start:electron
 ```sh
 ./apps/desktop/release/linux-unpacked/second-brain
 ```
+
+Выпуск версии: поставьте номер в `apps/desktop/package.json`, сделайте коммит и отправьте тег `vX.Y.Z`; GitHub Actions соберёт сборки для Linux и Windows и создаст релиз.
 
 `npm run dev` запускает отдельное браузерное Stage 1 демо на `http://localhost:5173`, не production-приложение. Порт фиксированный: если он занят, сервер не стартует.
 
@@ -48,7 +69,8 @@ npm run start:electron
 | `npm run e2e` | сквозной сценарий демо (Playwright) |
 | `npm run start:electron` | собирает и запускает production Electron-приложение из исходников |
 | `npm run e2e:electron` | проверяет Electron-приложение в Playwright; запускается под `xvfb-run -a` (нужен `xvfb-run` в Linux без дисплея) |
-| `npm run package:linux` | собирает Linux-пакет для ручной проверки |
+| `npm run package:linux` | собирает Linux-пакет (AppImage и распакованная папка) для ручной проверки |
+| `npm run package:windows` | собирает Windows-установщик (NSIS) для ручной проверки |
 
 Для `npm run e2e` нужен Chromium. Есть два способа:
 

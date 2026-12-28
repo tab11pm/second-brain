@@ -1,6 +1,7 @@
 {
   "appId": "dev.secondbrain.app",
   "productName": "Second Brain",
+  "artifactName": "second-brain-${version}-${os}-${arch}.${ext}",
   "directories": {
     "app": "dist",
     "output": "release"
@@ -17,6 +18,10 @@
       "AppImage"
     ],
     "category": "Utility",
+    "icon": "electron/assets/icon.png"
+  },
+  "win": {
+    "target": ["nsis"],
     "icon": "electron/assets/icon.png"
   },
   "electronFuses": {
