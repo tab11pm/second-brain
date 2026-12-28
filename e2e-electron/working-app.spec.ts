@@ -106,9 +106,11 @@ test("fresh profile imports local sessions, builds searchable cards, retries pro
   await expect(page.getByRole("link", { name: /The deployment uses a PostgreSQL connection pool/ })).toBeVisible({ timeout: 15_000 });
 
   await openSettings(page, "Модель");
-  await page.getByLabel("Базовый URL").fill(`http://127.0.0.1:${port}/v1`);
+  // The form starts on Codex, where the URL and key fields are hidden: choose the API-key provider first.
+  await page.getByRole("radio", { name: "API-ключ", exact: true }).check();
+  await page.getByLabel("Базовый URL", { exact: true }).fill(`http://127.0.0.1:${port}/v1`);
   await page.getByLabel("Модель", { exact: true }).fill("local-test-model");
-  await page.getByLabel("API-ключ").fill("test-key-secret-marker");
+  await page.getByLabel("API-ключ", { exact: true }).and(page.locator("input[type=password]")).fill("test-key-secret-marker");
   await page.getByRole("button", { name: "Сохранить настройки" }).click();
   await page.getByRole("button", { name: "Понимаю, сохранить" }).click();
 

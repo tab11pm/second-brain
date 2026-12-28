@@ -181,9 +181,11 @@ try {
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Дальше" }).click();
   await page.getByRole("radio", { name: /^Подключить модель/ }).check();
-  await page.getByLabel("Базовый URL").fill(`http://127.0.0.1:${modelPort}/v1`);
+  // The wizard starts on Codex, where the URL and key fields are hidden: choose the API-key provider first.
+  await page.getByRole("radio", { name: "API-ключ", exact: true }).check();
+  await page.getByLabel("Базовый URL", { exact: true }).fill(`http://127.0.0.1:${modelPort}/v1`);
   await page.getByLabel("Модель", { exact: true }).fill("local-test-model");
-  await page.getByLabel("API-ключ").fill("working-app-local-test-key");
+  await page.getByLabel("API-ключ", { exact: true }).and(page.locator("input[type=password]")).fill("working-app-local-test-key");
   await page.getByRole("button", { name: "Сохранить настройки" }).click();
   await page.getByRole("button", { name: "Понимаю, сохранить" }).click();
   await page.getByRole("button", { name: "Начать импорт" }).click();
