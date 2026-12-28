@@ -30,6 +30,7 @@ export default defineConfig({
       project("plugins/codex-provider"),
       project("plugins/claude-code"),
       project("plugins/openai-compatible"),
+      project("personal-plugins/claude-subscription"),
       project("plugins/dashboard", "jsdom"),
       project("examples/plugin-template", "jsdom"),
       project("examples/incompatible-plugin"),
