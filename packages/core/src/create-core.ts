@@ -11,11 +11,16 @@ import { createHandlers } from "./core/handlers";
 import { compareProjects, mergeProjectRows, toProjectDto } from "./core/projects";
 import {
   budgetExhausted,
+  type EnabledEntry,
   PROVIDER_DEFAULTS,
+  providerRowId,
+  readKeyOwner,
   readProviderRow,
   resolveProvider,
+  type ProviderSettingsRow,
   toProviderRow,
   validateProviderSettings,
+  withoutExecutablePath,
 } from "./core/provider";
 import { readPaused, toJobDto } from "./core/queue";
 import { readExcerpt, readRecord } from "./core/records";
@@ -23,6 +28,7 @@ import { buildStatus, JOB_STATES } from "./core/status";
 import { ensureSources, toSourceDto } from "./core/sources";
 import { syncSources } from "./core/sync";
 import { readImportEstimate, summarizeUsage } from "./core/usage";
+import { mergePendingChunks } from "./import/merge-chunks";
 import { createBackup, restoreBackup } from "./data/backup";
 import { deleteSession, listTombstones, removeTombstone } from "./data/delete";
 import { exportData } from "./data/export";
@@ -84,8 +90,38 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
   await host.init();
   await ensureSources(repo, host.enabled(), deps.platform);
 
-  const enabledProvider = () => host.enabled().find((e) => e.module.llmProvider);
-  const activeProvider = async () => resolveProvider(await readProviderRow(repo), enabledProvider(), deps.secrets.get());
+  const providers = () => host.enabled().filter((e) => e.module.llmProvider);
+  // A stored "" (or no row) means the first enabled provider; a stored id that is not enabled means none.
+  const activeEntry = (row: ProviderSettingsRow | undefined) =>
+    row?.pluginId ? providers().find((e) => e.id === row.pluginId) : providers()[0];
+  // The key is offered only to the provider it was saved for, or to any provider while no owner is recorded.
+  const keyOwnedBy = async (pluginId: string) => {
+    const owner = await readKeyOwner(repo);
+    return owner === null || owner === pluginId;
+  };
+  const hasKeyFor = async (entry: EnabledEntry) =>
+    entry.module.llmProvider?.auth !== "none" && (await keyOwnedBy(entry.id)) && deps.secrets.get() !== null;
+  const activeProvider = async () => {
+    const row = await readProviderRow(repo);
+    const entry = activeEntry(row);
+    return resolveProvider(row, entry, entry && (await keyOwnedBy(entry.id)) ? deps.secrets.get() : null);
+  };
+  // A provider's form starts from its own saved row, else the active row when it is this provider's, else its defaults.
+  // Rows saved before a field existed lack it, so every field is overlaid on the defaults.
+  async function formRow(id: string, row: ProviderSettingsRow | undefined, activeId: string | undefined): Promise<ProviderSettingsRow> {
+    const saved = await readProviderRow(repo, providerRowId(id));
+    const own = saved ?? (row && (row.pluginId === id || activeId === id) ? row : undefined);
+    const defaults = providers().find((e) => e.id === id)?.module.llmProvider?.defaults;
+    return { ...PROVIDER_DEFAULTS, ...defaults, ...own, pluginId: id };
+  }
+  // The key's owner in this machine's store, read before a restore replaces the rows. With none recorded, the provider
+  // active now owns a key that exists.
+  async function localKeyOwner(): Promise<string | null> {
+    const owner = await readKeyOwner(repo);
+    if (owner !== null) return owner;
+    const entry = activeEntry(await readProviderRow(repo));
+    return entry && (entry.module.llmProvider?.auth ?? "api-key") === "api-key" && deps.secrets.get() !== null ? entry.id : null;
+  }
 
   const runner = createRunner({
     repo,
@@ -276,6 +312,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
 
     async retryFailed() {
       await changeJobs(["failed"], { type: "manualRetry" });
+      runner.clearQuotaHold();
     },
 
     search: (q) => repo.search ? repo.search(q, now()) : repo.read((tx) => searchRecords(tx, q, now())),
@@ -299,21 +336,62 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     rebuildCards: (scope) => rebuildCards({ repo, events, now }, scope.projectId),
 
     async getProviderSettings() {
-      const stored = { ...PROVIDER_DEFAULTS, ...(await readProviderRow(repo)) };
+      const row = await readProviderRow(repo);
+      const entry = activeEntry(row);
+      const id = entry?.id ?? row?.pluginId ?? "";
+      const shown = await formRow(id, row, entry?.id);
       return {
-        ...stored,
-        hasKey: deps.secrets.get() !== null,
+        ...shown,
+        // Empty until a provider is saved: the UI reads it as "never configured".
+        pluginId: row ? id : "",
+        hasKey: entry !== undefined && (await hasKeyFor(entry)),
         keyStorage: deps.secrets.storage,
         configured: (await activeProvider()) !== null,
+        providers: await Promise.all(
+          providers().map(async (e) => ({
+            id: e.id,
+            name: e.module.manifest.name,
+            auth: e.module.llmProvider?.auth ?? "api-key",
+            hasKey: await hasKeyFor(e),
+            settings: await formRow(e.id, row, entry?.id),
+          })),
+        ),
       };
     },
 
     async saveProviderSettings(s) {
-      validateProviderSettings(s);
-      const pluginId = enabledProvider()?.id ?? "";
-      await repo.write((tx) => tx.put("settings", { id: "provider", value: toProviderRow(s, pluginId) }));
-      // An omitted key keeps the current one; an empty key clears it.
-      if (s.apiKey !== undefined) deps.secrets.set(s.apiKey === "" ? null : s.apiKey);
+      const row = await readProviderRow(repo);
+      const pluginId = s.pluginId ?? activeEntry(row)?.id ?? "";
+      const entry = providers().find((e) => e.id === pluginId);
+      if (!entry) throw new SbError({ code: "invalid_settings", message: "Провайдер не выбран или выключен", retryable: false });
+      const auth = entry.module.llmProvider?.auth ?? "api-key";
+      validateProviderSettings(s, auth);
+      const next = toProviderRow(s, pluginId);
+      // Only an api-key provider has a key; an omitted key keeps the current one, an empty one clears it.
+      const key = auth === "api-key" ? s.apiKey : undefined;
+      const owner = await readKeyOwner(repo);
+      // Rows from before per-provider rows: the active row belongs to the provider it names, or to the first enabled one when it names none.
+      const previousId = row ? row.pluginId || activeEntry(row)?.id : undefined;
+      const previous = previousId ? providers().find((e) => e.id === previousId) : undefined;
+      const previousHasKey = previous !== undefined && (previous.module.llmProvider?.auth ?? "api-key") === "api-key";
+      const adoptKey = key === undefined && owner === null && previousHasKey && deps.secrets.get() !== null;
+      const newOwner = key ? pluginId : adoptKey ? previousId : undefined;
+      await repo.write(async (tx) => {
+        await tx.put("settings", { id: "provider", value: next });
+        await tx.put("settings", { id: providerRowId(pluginId), value: next });
+        if (row && previousId && previousId !== pluginId && !(await tx.get("settings", providerRowId(previousId)))) {
+          await tx.put("settings", { id: providerRowId(previousId), value: { ...PROVIDER_DEFAULTS, ...row, pluginId: previousId } });
+        }
+        if (newOwner) await tx.put("settings", { id: "providerKeyOwner", value: newOwner });
+      });
+      // A key saved for another provider is not cleared by this one.
+      if (key !== undefined && (key !== "" || owner === null || owner === pluginId)) deps.secrets.set(key === "" ? null : key);
+      // A new provider or key may lift a subscription limit.
+      runner.clearQuotaHold();
+      // A larger request size may join chunks that were split for a smaller one.
+      if (s.maxInputChars > (row?.maxInputChars ?? PROVIDER_DEFAULTS.maxInputChars)) {
+        for (const jobId of await mergePendingChunks(repo, s.maxInputChars, now())) events.emit({ type: "job.changed", jobId });
+      }
     },
 
     async testProvider() {
@@ -365,9 +443,9 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     removeTombstone: (id) => removeTombstone(repo, id),
     exportData: (format) => exportData({ repo, now }, format),
     createBackup: () => repo.snapshotTo ? Promise.reject(new SbError({ code: "backup.unsupported", message: "Используйте снимок SQLite", retryable: false })) : createBackup({ repo, now }),
-    restoreBackup: (content) => repo.swapFrom
+    restoreBackup: async (content) => repo.swapFrom
       ? Promise.reject(new SbError({ code: "backup.unsupported", message: "Используйте снимок SQLite", retryable: false }))
-      : restoreBackup({ repo, now, events, host, runner, platform: deps.platform }, content),
+      : restoreBackup({ repo, now, events, host, runner, platform: deps.platform, keyOwner: await localKeyOwner() }, content),
 
     saveSnapshot(path) {
       if (!repo.snapshotTo) return Promise.reject(new SbError({ code: "backup.unsupported", message: "SQLite backup is unavailable", retryable: false }));
@@ -377,6 +455,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     async restoreSnapshot(path) {
       if (!repo.swapFrom) throw new SbError({ code: "backup.unsupported", message: "SQLite restore is unavailable", retryable: false });
       let safetyPath: string;
+      const keyOwner = await localKeyOwner();
       try {
         ({ safetyPath } = await repo.swapFrom(path, async (tx) => {
           for (const job of await tx.all("jobs", { state: "running" })) await tx.put("jobs", transition(job, { type: "leaseExpired" }, now()));
@@ -384,6 +463,9 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
           for (const source of await tx.all("sources")) {
             await tx.put("sources", { ...source, root: "", diagnostic: { status: "not_found", message: "После восстановления повторно выберите папку источника.", expected: "Папка источника" } });
           }
+          for (const setting of await tx.all("settings")) await tx.put("settings", withoutExecutablePath(setting));
+          await tx.delete("settings", "providerKeyOwner");
+          if (keyOwner) await tx.put("settings", { id: "providerKeyOwner", value: keyOwner });
         }, async () => {
           restoring = true;
           await Promise.all([...pendingSyncs]);

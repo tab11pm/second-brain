@@ -24,6 +24,8 @@ const SETTINGS: ProviderSettingsDto = {
   tokenLimit: null,
   tariff: null,
   configured: false,
+  executablePath: "",
+  providers: [],
 };
 const USAGE: UsageSummary = { inputTokens: 0, outputTokens: 0, cost: null };
 const PLUGIN: PluginDto = {

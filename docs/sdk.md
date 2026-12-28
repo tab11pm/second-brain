@@ -141,9 +141,10 @@ export interface ConnectorCapability {
 export interface ProviderConfig {
   baseUrl: string;
   model: string;
-  apiKey: string;
+  apiKey: string; // "" when auth is "none"
   timeoutMs: number;
   maxInputChars: number;
+  executablePath?: string; // only for providers that run a local program
 }
 
 export interface GenerateResult {
@@ -152,6 +153,8 @@ export interface GenerateResult {
 }
 
 export interface LlmProviderCapability {
+  auth?: "api-key" | "none"; // default "api-key"; "none" needs no key, URL or model
+  defaults?: { timeoutMs: number; maxInputChars: number }; // the settings of this provider's first save
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
   generate(
     ctx: PluginContext,
@@ -161,6 +164,8 @@ export interface LlmProviderCapability {
   ): Promise<GenerateResult>;
 }
 ```
+
+Несколько провайдеров могут быть включены одновременно; активен один, его выбирает пользователь. Ключ сохраняется только для того провайдера, для которого введён, и не передаётся другим `api-key` провайдерам. Провайдер с `auth: "none"` получает пустые `apiKey`, `baseUrl` и `model`; `executablePath` — пустая строка или абсолютный путь к файлу `codex` / `codex.exe`.
 
 `apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
 
@@ -299,7 +304,7 @@ export function toSerializedError(e: unknown): SerializedError;
 
 ## 5. Версия API и совместимость (DEV-03)
 
-Текущая версия API хоста — `HOST_API_VERSION = "1.0.0"` (`packages/plugin-sdk/src/compat.ts`). Плагин объявляет поддерживаемый диапазон в `apiVersionRange`.
+Текущая версия API хоста — `HOST_API_VERSION = "1.2.0"` (`packages/plugin-sdk/src/compat.ts`). Плагин объявляет поддерживаемый диапазон в `apiVersionRange`.
 
 ```ts
 export type CompatibilityResult =

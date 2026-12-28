@@ -8,9 +8,12 @@ export type JobEvent =
   | { type: "cancel" }
   | { type: "manualRetry" }
   | { type: "leaseExpired" }
-  | { type: "wake" };
+  | { type: "wake" }
+  | { type: "quotaHold" };
 
 export const RETRY_POLICY = { baseMs: 2_000, maxMs: 300_000, maxAttempts: 5 };
+// A provider's subscription limit stops card jobs for this long; imports keep running.
+export const QUOTA_HOLD_MS = 30 * 60_000;
 
 // Exported for tests only; with maxAttempts=5 the cap is unreachable via transition().
 export function backoffMs(attempts: number): number {
@@ -44,6 +47,10 @@ export function transition(job: JobRow, ev: JobEvent, now: Date): JobRow {
       }
       if (ev.type === "cancel") return { ...job, state: "cancelled", leaseUntil: null, updatedAt: at };
       if (ev.type === "leaseExpired") return { ...job, state: "queued", leaseUntil: null, updatedAt: at };
+      // The attempt did not count: the provider refused before the work could run.
+      if (ev.type === "quotaHold") {
+        return { ...job, state: "queued", attempts: job.attempts - 1, leaseUntil: null, error: null, blockedReason: "quota_exhausted", updatedAt: at };
+      }
       break;
     case "retry_wait":
       if (ev.type === "wake") {
@@ -68,10 +75,11 @@ export function transition(job: JobRow, ev: JobEvent, now: Date): JobRow {
 
 export function startBlockedReason(
   job: JobRow,
-  env: { providerConfigured: boolean; budgetExhausted: boolean },
+  env: { providerConfigured: boolean; budgetExhausted: boolean; quotaHeld: boolean },
 ): JobRow["blockedReason"] {
   if (job.type !== "card") return null;
   if (!env.providerConfigured) return "provider_not_configured";
   if (env.budgetExhausted) return "budget_exhausted";
+  if (env.quotaHeld) return "quota_exhausted";
   return null;
 }

@@ -58,7 +58,7 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
           id: crypto.randomUUID(),
           jobId: job.id,
           providerId: deps.ctx.pluginId,
-          model: deps.config.model,
+          model: deps.config.model || deps.ctx.pluginId,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
           cost: tariff
@@ -120,7 +120,7 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
       schemaVersion: 1,
       processorVersion: PROCESSOR_VERSION,
       promptVersion: PROMPT_VERSION,
-      modelId: deps.config.model,
+      modelId: deps.config.model || deps.ctx.pluginId,
       inputHash: chunk.inputHash,
       createdAt: at,
     });

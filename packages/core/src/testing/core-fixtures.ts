@@ -27,7 +27,7 @@ export function manifest(id: string, capability: PluginManifest["capabilities"][
   };
 }
 
-export function setup(o: { repo?: Repository; connector?: FakeConnector; provider?: FakeProvider } = {}) {
+export function setup(o: { repo?: Repository; connector?: FakeConnector; provider?: FakeProvider; extraProviders?: PluginModule[] } = {}) {
   const repo = o.repo ?? createMemoryRepository();
   const connector = o.connector ?? createFakeConnector();
   const provider = o.provider ?? createFakeProvider();
@@ -35,6 +35,7 @@ export function setup(o: { repo?: Repository; connector?: FakeConnector; provide
   const bundled: PluginModule[] = [
     definePlugin({ manifest: manifest("conn.fake", "connector"), connector }),
     definePlugin({ manifest: manifest("llm.fake", "llm-provider"), llmProvider: provider }),
+    ...(o.extraProviders ?? []),
   ];
   const deps: CoreDeps = {
     repo,

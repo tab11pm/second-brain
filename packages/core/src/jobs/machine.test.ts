@@ -1,7 +1,8 @@
 import { SbError, type SerializedError } from "@second-brain/plugin-sdk";
 import { describe, expect, test } from "vitest";
 import type { JobRow } from "../rows";
-import { backoffMs, RETRY_POLICY, startBlockedReason, transition, type JobEvent } from "./machine";
+import { newJob } from "../import/schedule";
+import { backoffMs, QUOTA_HOLD_MS, RETRY_POLICY, startBlockedReason, transition, type JobEvent } from "./machine";
 
 const NOW = new Date("2026-11-11T10:00:00.000Z");
 const NOW_ISO = "2026-11-11T10:00:00.000Z";
@@ -181,7 +182,7 @@ describe("terminal bookkeeping", () => {
 });
 
 describe("startBlockedReason", () => {
-  const env = (providerConfigured: boolean, budgetExhausted: boolean) => ({ providerConfigured, budgetExhausted });
+  const env = (providerConfigured: boolean, budgetExhausted: boolean, quotaHeld = false) => ({ providerConfigured, budgetExhausted, quotaHeld });
 
   test("card job without provider is blocked as provider_not_configured", () => {
     expect(startBlockedReason(job({ type: "card" }), env(false, false))).toBe("provider_not_configured");
@@ -201,5 +202,22 @@ describe("startBlockedReason", () => {
 
   test("import job is never blocked", () => {
     expect(startBlockedReason(job({ type: "import" }), env(false, true))).toBeNull();
+  });
+
+  test("card job under a quota hold is blocked as quota_exhausted, after the provider and budget checks", () => {
+    expect(startBlockedReason(job({ type: "card" }), env(true, false, true))).toBe("quota_exhausted");
+    expect(startBlockedReason(job({ type: "card" }), env(false, false, true))).toBe("provider_not_configured");
+    expect(startBlockedReason(job({ type: "card" }), env(true, true, true))).toBe("budget_exhausted");
+  });
+
+  test("quotaHold returns a running job to the queue without spending an attempt", () => {
+    const running = transition(newJob("card", "card:c", {}, "p1", NOW_ISO), { type: "start", leaseMs: 1000 }, NOW);
+    expect(transition(running, { type: "quotaHold" }, NOW)).toMatchObject({
+      state: "queued", attempts: 0, leaseUntil: null, error: null, blockedReason: "quota_exhausted",
+    });
+  });
+
+  test("the quota hold lasts 30 minutes", () => {
+    expect(QUOTA_HOLD_MS).toBe(30 * 60_000);
   });
 });

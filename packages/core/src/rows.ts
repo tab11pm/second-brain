@@ -119,7 +119,7 @@ export interface JobRow {
   attempts: number;
   nextAttemptAt: string | null;
   leaseUntil: string | null;
-  blockedReason: "provider_not_configured" | "budget_exhausted" | null;
+  blockedReason: "provider_not_configured" | "budget_exhausted" | "quota_exhausted" | null;
   error: SerializedError | null;
   projectId: string;
   createdAt: string;
