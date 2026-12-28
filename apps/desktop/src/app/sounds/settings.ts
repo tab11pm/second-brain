@@ -1,6 +1,7 @@
 // Same style as onboarding.ts: blocked storage falls back to the default (sounds on, normal volume).
 const ENABLED_KEY = "sb-sounds";
 const VOLUME_KEY = "sb-sounds-volume";
+const WAVES_KEY = "sb-sounds-waves";
 
 export type SoundVolume = "quiet" | "normal" | "loud";
 
@@ -35,6 +36,22 @@ export function soundsVolume(): SoundVolume {
 export function setSoundsVolume(volume: SoundVolume): void {
   try {
     localStorage.setItem(VOLUME_KEY, volume);
+  } catch {
+    // Blocked storage: see setSoundsEnabled.
+  }
+}
+
+export function wavesOn(): boolean {
+  try {
+    return localStorage.getItem(WAVES_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setWavesOn(on: boolean): void {
+  try {
+    localStorage.setItem(WAVES_KEY, on ? "1" : "0");
   } catch {
     // Blocked storage: see setSoundsEnabled.
   }

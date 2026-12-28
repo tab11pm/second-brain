@@ -6,3 +6,4 @@ export * from "./events";
 export * from "./context";
 export * from "./capabilities";
 export * from "./api";
+export * from "./project-labels";

@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import type { ProjectDto } from "@second-brain/plugin-sdk";
+import { distinguishingLabels, type ProjectDto } from "@second-brain/plugin-sdk";
 import { Button } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
+import { isTemporaryPath } from "../../project-paths";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
@@ -38,10 +39,14 @@ export function Projects() {
     </h1>
   );
   const list = projects.data ?? [];
+  const labels = useMemo(() => distinguishingLabels(list), [list]);
   const selected = list.filter((p) => p.selected);
-  const recommended = list.filter((p) => !p.selected).sort(byActivity);
+  const notSelected = list.filter((p) => !p.selected).sort(byActivity);
+  const recommended = notSelected.filter((p) => !isTemporaryPath(p.canonicalPath));
+  const temporary = notSelected.filter((p) => isTemporaryPath(p.canonicalPath));
   // The project from ?id; an unknown id falls back to the first selected, then the first recommended one.
-  const active = list.find((p) => p.id === params.get("id")) ?? [...selected, ...recommended][0];
+  // A temporary folder is the last choice, so it is only the default when nothing else exists.
+  const active = list.find((p) => p.id === params.get("id")) ?? [...selected, ...recommended, ...temporary][0];
 
   if (active === undefined) {
     return (
@@ -84,6 +89,8 @@ export function Projects() {
         <ProjectLists
           selected={selected}
           recommended={recommended}
+          temporary={temporary}
+          labels={labels}
           sources={sources.data ?? []}
           activeId={active.id}
           busy={toggle.isPending}

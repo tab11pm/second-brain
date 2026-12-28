@@ -99,3 +99,27 @@ describe("WorkWatch", () => {
     expect(watch.observe(status({ jobs: { succeeded: 102 }, counts: { messages: 520 } }))).toBeNull();
   });
 });
+
+// A new import replaces the finished job of its session: succeeded falls, then rises again when it finishes.
+describe("WorkWatch with replaced jobs", () => {
+  it("three finished sessions replaced and read again end with done, though succeeded ends where it started", () => {
+    const watch = new WorkWatch();
+    watch.observe(status({ jobs: { succeeded: 100 } }));
+    expect(watch.observe(status({ jobs: { succeeded: 97, queued: 3 } }))).toBeNull();
+    expect(watch.observe(status({ jobs: { succeeded: 98, running: 2 } }))).toBeNull();
+    expect(watch.observe(status({ jobs: { succeeded: 100 }, counts: { messages: 540 } }))).toBe("done");
+  });
+
+  it("an idle sync that replaces sessions without new content stays silent", () => {
+    const watch = new WorkWatch();
+    watch.observe(status({ jobs: { succeeded: 100 } }));
+    expect(watch.observe(status({ jobs: { succeeded: 97, queued: 3 } }))).toBeNull();
+    expect(watch.observe(status({ jobs: { succeeded: 100 } }))).toBeNull();
+  });
+
+  it("a sync that queues nothing stays silent", () => {
+    const watch = new WorkWatch();
+    watch.observe(status({ jobs: { succeeded: 100 } }));
+    expect(watch.observe(status({ jobs: { succeeded: 100 } }))).toBeNull();
+  });
+});

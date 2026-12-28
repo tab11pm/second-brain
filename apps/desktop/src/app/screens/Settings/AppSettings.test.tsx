@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "../../testing/fake-core";
 import { AppSettings } from "./AppSettings";
 
@@ -36,5 +36,26 @@ describe("sounds setting", () => {
   it("the volume row names the three levels", () => {
     renderWithApp(<AppSettings />, { route: "/settings/app" });
     expect(screen.getByRole("combobox", { name: "Громкость" }).textContent).toContain("Обычно");
+  });
+});
+
+describe("waves setting", () => {
+  it("sits under the volume row, is on by default, and follows the main switch", () => {
+    renderWithApp(<AppSettings />, { route: "/settings/app" });
+    const waves = screen.getByRole("switch", { name: "Шум волн при обработке" });
+    expect(waves.getAttribute("aria-checked")).toBe("true");
+    expect(waves.getAttribute("data-sound")).toBe("none");
+    expect(screen.getByText("Тихо звучит на экране «Обработка», пока очередь работает")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Звуки интерфейса" }));
+    expect((screen.getByRole("switch", { name: "Шум волн при обработке" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("turning it off is stored and tells the player at once", () => {
+    const refreshWaves = vi.fn();
+    const setWaves = vi.fn();
+    renderWithApp(<AppSettings />, { route: "/settings/app", sounds: { play: vi.fn(), setWaves, refreshWaves } });
+    fireEvent.click(screen.getByRole("switch", { name: "Шум волн при обработке" }));
+    expect(localStorage.getItem("sb-sounds-waves")).toBe("0");
+    expect(refreshWaves).toHaveBeenCalled();
   });
 });

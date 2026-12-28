@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { appDir, livePids, makeProfile, menuLink, startApp, STATUS_LEAD, utilityTree } from "./electron-app";
+import { appDir, livePids, makeProfile, menuLink, openSettings, startApp, STATUS_LEAD, utilityTree } from "./electron-app";
 
 let app: ElectronApplication | undefined;
 let profile: string | undefined;
@@ -66,11 +66,73 @@ test("tray icon is a real image in the build", async () => {
   expect(empty).toBe(false);
 });
 
-test("the page is denied permission requests", async () => {
+test("the page is denied notifications", async () => {
   const page = await launch();
   await expect(page.getByRole("heading", { level: 1, name: "Поиск" })).toBeVisible();
   const result = await page.evaluate(() => Notification.requestPermission());
   expect(result).toBe("denied");
+});
+
+test("copy writes the MCP config to the clipboard; reading the clipboard stays denied", async () => {
+  const page = await launch();
+  await expect(menuLink(page, "Настройки")).toBeVisible();
+  const previous = await app!.evaluate(({ clipboard }) => clipboard.readText());
+  try {
+    await openSettings(page, "Подключение агентов");
+    // The config section, by its accessible name: the screen has another block too.
+    const section = page.getByRole("region", { name: "Конфигурация клиента" });
+    const config = await section.locator("pre").textContent();
+    expect(config).toBeTruthy();
+    // A real click is a user gesture: the copy goes through the permission the app grants.
+    await section.getByRole("button", { name: "Скопировать", exact: true }).click();
+    await expect(section.getByRole("status").filter({ hasText: "Скопировано" })).toBeVisible();
+    expect(await app!.evaluate(({ clipboard }) => clipboard.readText())).toBe(config);
+    const read = await page.evaluate(() => navigator.clipboard.readText().then(() => "read", () => "refused"));
+    expect(read).toBe("refused");
+  } finally {
+    await app!.evaluate(({ clipboard }, text) => clipboard.writeText(text), previous);
+  }
+});
+
+// The menu's last link sits on the panels' bottom edge, and its first item on their top edge (mockup: both at y=790 and 52).
+async function menuEdges(page: Page): Promise<{ settingsBottom: number; panelBottom: number; firstTop: number; panelTop: number }> {
+  return page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Основное меню"]')!;
+    const settings = nav.querySelector('a[href="/settings"]')!.getBoundingClientRect();
+    const first = nav.querySelector("ul a")!.getBoundingClientRect();
+    const panel = document.querySelector("main")!.firstElementChild!.getBoundingClientRect();
+    return { settingsBottom: settings.bottom, panelBottom: panel.bottom, firstTop: first.top, panelTop: panel.top };
+  });
+}
+
+// Resizes the window's content area and waits until the layout has followed (two frames after the new width).
+async function setContent(page: Page, width: number): Promise<void> {
+  await app!.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, 800), width);
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+test("on Настройки the menu's edges line up with the panels, wide and narrow", async () => {
+  const page = await launch();
+  await setContent(page, 1280);
+  await menuLink(page, "Настройки").click();
+  await expect(page).toHaveURL(/\/settings\//);
+  await expect(page.getByRole("heading", { level: 1, name: "Источники" })).toBeVisible();
+  const wide = await menuEdges(page);
+  expect(Math.abs(wide.settingsBottom - wide.panelBottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wide.firstTop - wide.panelTop)).toBeLessThanOrEqual(1);
+  // Settings: the section panel is 240px (mockup 226–466), the content starts at 474.
+  const columns = await page.evaluate(() => {
+    const sections = document.querySelector('[aria-label="Разделы настроек"]')!.parentElement!.getBoundingClientRect();
+    const content = document.querySelector(".panel-read")!.getBoundingClientRect();
+    return { width: Math.round(sections.width), contentLeft: Math.round(content.left) };
+  });
+  expect(columns).toEqual({ width: 240, contentLeft: 474 });
+  // Below 1180px the labels go and the menu is an icon column; the edges still line up.
+  await setContent(page, 1024);
+  const narrow = await menuEdges(page);
+  expect(Math.abs(narrow.settingsBottom - narrow.panelBottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(narrow.firstTop - narrow.panelTop)).toBeLessThanOrEqual(1);
 });
 
 test("the application menu is Russian and quits on Ctrl+Q", async () => {

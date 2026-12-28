@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserAudioContext, MAX_VOICES, SoundEngine, type PlayerDeps } from "./player";
+import { createWaveLayer, makeWaveBuffers } from "./waves";
 import { SAMPLE_URLS } from "./samples";
 import type { SampleName } from "./voices";
 
@@ -30,6 +31,7 @@ function fakeContext(opts: FakeOptions = {}) {
   const gains: { gain: { value: number } }[] = [];
   const ctx = {
     destination: {},
+    currentTime: 0,
     state: opts.state ?? "running",
     resume: vi.fn(
       () =>
@@ -77,6 +79,7 @@ function deps(over: Partial<PlayerDeps> & { ctx?: unknown } = {}): PlayerDeps {
     fetchBytes: async () => new ArrayBuffer(8),
     urls: Object.fromEntries(Object.keys(SAMPLE_URLS).map((k) => [k, `/${k}.wav`])) as Record<SampleName, string>,
     enabled: () => true,
+    wavesOn: () => true,
     volumeGain: () => 1,
     ...rest,
   };
@@ -289,5 +292,228 @@ describe("samples", () => {
 describe("browserAudioContext", () => {
   it("is null where AudioContext is missing", () => {
     expect(browserAudioContext()).toBeNull();
+  });
+});
+
+// The waves graph is tested in waves.test.tsx; here the engine only asks for a layer and a buffer.
+vi.mock("./waves", () => {
+  const param = (v: number) => ({
+    value: v,
+    target: null as number | null,
+    cancelScheduledValues() {},
+    setValueAtTime(x: number) {
+      this.value = x;
+    },
+    linearRampToValueAtTime(x: number) {
+      this.target = x;
+    },
+    setTargetAtTime(x: number) {
+      this.target = x;
+    },
+  });
+  return {
+    WAVE_LEVEL: 0.12,
+    WAVE_FADE_IN_S: 2,
+    WAVE_FADE_OUT_S: 1.5,
+    makeWaveBuffers: vi.fn(() => ({ noise: { duration: 10 }, swells: [] })),
+    createWaveLayer: vi.fn(() => ({ out: { gain: param(0) }, stop: vi.fn() })),
+  };
+});
+
+type FakeLayer = { out: { gain: { value: number; target: number | null } }; stop: ReturnType<typeof vi.fn> };
+const layerAt = (i: number) => vi.mocked(createWaveLayer).mock.results[i]!.value as unknown as FakeLayer;
+
+function setVisibility(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+describe("SoundEngine waves", () => {
+  let fake: ReturnType<typeof fakeContext>;
+  let volume: number;
+  let wavesSwitch: boolean;
+  let mainSwitch: boolean;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(createWaveLayer).mockClear();
+    vi.mocked(makeWaveBuffers).mockClear();
+    fake = fakeContext();
+    volume = 1;
+    wavesSwitch = true;
+    mainSwitch = true;
+    setVisibility("visible");
+  });
+  afterEach(() => {
+    setVisibility("visible");
+    vi.useRealTimers();
+  });
+
+  async function started(over: Partial<PlayerDeps> = {}, ctx: unknown = fake.ctx) {
+    const engine = new SoundEngine(
+      deps({
+        ctx,
+        enabled: () => mainSwitch,
+        wavesOn: () => wavesSwitch,
+        volumeGain: () => volume,
+        ...over,
+      }),
+    );
+    engine.start();
+    await flush();
+    return engine;
+  }
+
+  it("one layer fades in to the wave level, through the context's destination", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    expect(createWaveLayer).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createWaveLayer).mock.calls[0]![2]).toBe(fake.ctx.destination);
+    expect(layerAt(0).out.gain.target).toBeCloseTo(0.12);
+  });
+
+  it("stays silent unless the work is wanted, the context runs, the page is visible and both switches are on", async () => {
+    const engine = await started();
+    engine.refreshWaves();
+    expect(createWaveLayer).not.toHaveBeenCalled();
+
+    wavesSwitch = false;
+    engine.setWaves(true);
+    expect(createWaveLayer).not.toHaveBeenCalled();
+    wavesSwitch = true;
+
+    mainSwitch = false;
+    engine.setWaves(true);
+    expect(createWaveLayer).not.toHaveBeenCalled();
+    mainSwitch = true;
+
+    setVisibility("hidden");
+    engine.setWaves(true);
+    expect(createWaveLayer).not.toHaveBeenCalled();
+    setVisibility("visible");
+    // The context was suspended by the hidden page: it resumes first, and the waves start once.
+    await vi.advanceTimersByTimeAsync(10);
+    engine.setWaves(true);
+    expect(createWaveLayer).toHaveBeenCalledTimes(1);
+  });
+
+  it("fades out over 1.5 s, then stops the layer", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    engine.setWaves(false);
+    expect(layerAt(0).out.gain.target).toBe(0);
+    vi.advanceTimersByTime(1499);
+    expect(layerAt(0).stop).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(layerAt(0).stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("work that resumes during the fade-out ramps the same layer back up", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    engine.setWaves(false);
+    vi.advanceTimersByTime(500);
+    engine.setWaves(true);
+    expect(createWaveLayer).toHaveBeenCalledTimes(1);
+    expect(layerAt(0).out.gain.target).toBeCloseTo(0.12);
+    vi.advanceTimersByTime(5000);
+    expect(layerAt(0).stop).not.toHaveBeenCalled();
+  });
+
+  it("never plays two wave layers at once, and keeps one buffer", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    engine.setWaves(true);
+    engine.refreshWaves();
+    expect(createWaveLayer).toHaveBeenCalledTimes(1);
+    engine.setWaves(false);
+    vi.advanceTimersByTime(2000);
+    engine.setWaves(true);
+    expect(createWaveLayer).toHaveBeenCalledTimes(2);
+    expect(makeWaveBuffers).toHaveBeenCalledTimes(1);
+  });
+
+  it("a volume change while playing retargets the layer at once", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    volume = 0.5;
+    engine.refreshWaves();
+    expect(layerAt(0).out.gain.target).toBeCloseTo(0.06);
+  });
+
+  it("switching the waves off while playing fades out at once", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    wavesSwitch = false;
+    engine.refreshWaves();
+    expect(layerAt(0).out.gain.target).toBe(0);
+  });
+
+  it("the main switch off fades the waves out too", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    mainSwitch = false;
+    engine.refreshWaves();
+    expect(layerAt(0).out.gain.target).toBe(0);
+  });
+
+  it("a hidden page fades the waves out, then suspends the context", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    setVisibility("hidden");
+    expect(fake.ctx.suspend).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1500);
+    expect(layerAt(0).stop).toHaveBeenCalledTimes(1);
+    expect(fake.ctx.suspend).toHaveBeenCalledTimes(1);
+  });
+
+  it("back in view inside the fade keeps the same layer and suspends nothing", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    setVisibility("hidden");
+    vi.advanceTimersByTime(500);
+    setVisibility("visible");
+    vi.advanceTimersByTime(5000);
+    expect(createWaveLayer).toHaveBeenCalledTimes(1);
+    expect(layerAt(0).stop).not.toHaveBeenCalled();
+    expect(fake.ctx.suspend).not.toHaveBeenCalled();
+  });
+
+  it("a suspended context starts the waves once it runs, and not twice", async () => {
+    fake = fakeContext({ state: "suspended", resumeMs: 0 });
+    const engine = await started({}, fake.ctx);
+    // Only this context counts: engines left by earlier tests also listen for the gesture.
+    const layersFor = () => vi.mocked(createWaveLayer).mock.calls.filter((c) => (c[0] as unknown) === fake.ctx).length;
+    engine.setWaves(true);
+    expect(layersFor()).toBe(0);
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(fake.ctx.state).toBe("running");
+    expect(layersFor()).toBe(1);
+    engine.refreshWaves();
+    expect(layersFor()).toBe(1);
+  });
+
+  it("the waves never take a voice: six taps still all sound while they play", async () => {
+    const engine = await started();
+    engine.setWaves(true);
+    for (let i = 0; i < MAX_VOICES; i++) engine.play("tap");
+    expect(fake.sources).toHaveLength(MAX_VOICES);
+  });
+
+  it("no AudioContext: waves are a silent no-op", async () => {
+    const engine = await started({}, null);
+    expect(() => {
+      engine.setWaves(true);
+      engine.refreshWaves();
+    }).not.toThrow();
+    expect(createWaveLayer).not.toHaveBeenCalled();
+  });
+
+  it("a layer that cannot be built is silent", async () => {
+    vi.mocked(createWaveLayer).mockImplementationOnce(() => {
+      throw new Error("no device");
+    });
+    const engine = await started();
+    expect(() => engine.setWaves(true)).not.toThrow();
   });
 });

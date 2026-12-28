@@ -31,6 +31,7 @@ import { getMcpSocketPath, runMcpBridge } from "@second-brain/core-host/mcp";
 import { callMcpHost } from "@second-brain/core-host/mcp";
 import { MCP_TOOLS, type McpToolName } from "@second-brain/core/mcp/names";
 import { getMcpExecutablePath } from "./mcp-executable";
+import { grantsPermission, originOf } from "./permissions";
 
 // The build puts this file in dist/electron next to the preload, core-host and renderer folders.
 const here = dirname(fileURLToPath(import.meta.url));
@@ -252,9 +253,13 @@ function createTray(): void {
 
 function start(): void {
   profileDir = app.getPath("userData");
-  // Nothing in the page may ask for a permission (notifications, camera, location, ...) and get it.
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // Only a clipboard write from the app's own main frame is granted (permissions.ts); every other request is denied.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) =>
+    cb(grantsPermission({ permission, origin: originOf(details.requestingUrl), isMainFrame: details.isMainFrame })),
+  );
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
+    grantsPermission({ permission, origin: originOf(requestingOrigin), isMainFrame: details.isMainFrame }),
+  );
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {

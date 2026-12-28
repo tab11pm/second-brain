@@ -56,14 +56,82 @@
   }
 }
 
-/* Panels: opaque card fill (panel) or reading fill (panel-read), one 1px border. */
+/* Panels: opaque card fill (panel) or reading fill (panel-read), one 1px border. Both are scroll containers
+   and positioned: an absolute child (sr-only text, a hidden input) must clip to its panel, not the window.
+   The gutter is reserved, so a list that starts to overflow does not move its text. */
 @utility panel {
+  position: relative;
+  scrollbar-gutter: stable;
   background: var(--card);
   border: 1px solid var(--border);
 }
 @utility panel-read {
+  position: relative;
+  scrollbar-gutter: stable;
   background: var(--reading);
   border: 1px solid var(--border);
+}
+
+/* Scrollbars: one thin bar for every scroller, no arrows. Chromium (the Electron app) takes the pseudo-elements;
+   the standard properties are for engines without them. The track is inset at the ends so the bar stays inside
+   the rounded corners: 14px for panels (radius 18px), 12px for the rest (radius up to 16px). Thumb: --input at
+   60% idle, --input on hover; forced colours keep the system bar. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-track:vertical {
+  margin: 12px 0;
+}
+::-webkit-scrollbar-track:horizontal {
+  margin: 0 12px;
+}
+.panel::-webkit-scrollbar-track:vertical,
+.panel-read::-webkit-scrollbar-track:vertical {
+  margin: 14px 0;
+}
+.panel::-webkit-scrollbar-track:horizontal,
+.panel-read::-webkit-scrollbar-track:horizontal {
+  margin: 0 14px;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:vertical {
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:horizontal {
+  min-width: 40px;
+}
+@media not (forced-colors: active) {
+  ::-webkit-scrollbar-thumb {
+    /* background-color, not the shorthand: the shorthand resets background-clip and fills the transparent border */
+    background-color: color-mix(in srgb, var(--input) 60%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--input);
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  @media not (forced-colors: active) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--input) 60%, transparent) transparent;
+    }
+  }
 }
 
 /* Electron window drag: the title bar drags, its controls and links opt out. */

@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,
   workers: 1,
+  // The long demo scenario takes up to ~13 s on mains power and more on battery; 30 s cut it mid-step.
+  timeout: 120_000,
   use: {
     baseURL: "http://localhost:5173",
     viewport: { width: 1024, height: 700 },

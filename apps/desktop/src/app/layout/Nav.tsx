@@ -28,7 +28,7 @@ export function Nav() {
   );
 
   return (
-    <nav aria-label={ru["shell.menu.label"]!} className="flex w-[216px] shrink-0 flex-col gap-1 py-1 pl-2.5 max-[1179px]:w-14">
+    <nav aria-label={ru["shell.menu.label"]!} className="flex w-[216px] shrink-0 flex-col gap-1 pt-1 pb-2.5 pl-2.5 max-[1179px]:w-14">
       <ul className="space-y-1">
         {[...DAILY_SCREENS, ...pluginPages].map((item) => (
           <li key={item.to}>

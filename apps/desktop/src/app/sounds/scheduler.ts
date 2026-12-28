@@ -33,6 +33,9 @@ export interface SoundScheduler extends SoundPlayer {
   cancel(): void;
   // Background work: plays at once and never takes the slot of a user action's voice.
   background(voice: VoiceName): void;
+  // The waves of the Status screen; see use-waves.ts.
+  setWaves(on: boolean): void;
+  refreshWaves(): void;
 }
 
 // One pending slot for the whole app: clicks (through the document listener) and results (through the mutation
@@ -87,6 +90,8 @@ export function createSoundScheduler(sink: SoundPlayer): SoundScheduler {
       if (pending !== null) clearTimeout(pending.timer);
       pending = null;
     },
+    setWaves: (on) => sink.setWaves?.(on),
+    refreshWaves: () => sink.refreshWaves?.(),
     background: (voice) => {
       if (Date.now() - (lastByVoice.get(voice) ?? -Infinity) < DEDUPE_MS) return;
       lastByVoice.set(voice, Date.now());
