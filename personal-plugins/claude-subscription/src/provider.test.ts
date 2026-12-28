@@ -87,7 +87,7 @@ const EXPECTED_ARGS = (systemFile: unknown) => [
   "-p", "--output-format", "stream-json", "--verbose",
   "--json-schema", JSON.stringify({ type: "object", properties: { cards: { type: "array" } }, required: ["cards"] }),
   "--tools", "", "--safe-mode", "--strict-mcp-config", "--setting-sources", "",
-  "--disable-slash-commands", "--no-session-persistence", "--no-chrome",
+  "--disable-slash-commands", "--no-session-persistence", "--no-chrome", "--effort", "low",
   "--system-prompt-file", systemFile,
 ];
 

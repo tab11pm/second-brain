@@ -114,6 +114,8 @@ export function createClaudeProvider(o: ClaudeProviderOptions = {}): PluginModul
             "--json-schema", JSON.stringify(schema),
             "--tools", "", "--safe-mode", "--strict-mcp-config", "--setting-sources", "",
             "--disable-slash-commands", "--no-session-persistence", "--no-chrome",
+            // Cards are simple extraction; long reasoning only costs time.
+            "--effort", "low",
             "--system-prompt-file", systemFile,
           ];
           if (cfg.model) args.push("--model", cfg.model);

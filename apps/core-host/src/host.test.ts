@@ -140,17 +140,37 @@ describe("runHost", () => {
     runHost(io, { makeCore: async () => core, makeMcp: fakeMcp, tickMs: 1 });
 
     deliver(init());
-    await vi.waitFor(() => expect(tick).toHaveBeenCalledTimes(2));
-    expect(tick.mock.calls.map((call) => call[0]).sort()).toEqual(["card", "import"]);
+    await vi.waitFor(() => expect(new Set(tick.mock.calls.map((call) => call[0]))).toEqual(new Set(["card", "import"])));
     deliver({ type: "stop" });
+    const ticksAtStop = tick.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(exit).not.toHaveBeenCalled();
 
     finish.forEach((done) => done());
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(tick).toHaveBeenCalledTimes(2);
+    expect(tick).toHaveBeenCalledTimes(ticksAtStop);
     expect(sent).toContainEqual({ type: "ready", safeMode: false });
+  });
+
+  test("the card lane is ticked again while an earlier card tick is pending, and stop waits for it", async () => {
+    const finish: (() => void)[] = [];
+    const tick = vi.fn((type?: string) => (type === "card" ? new Promise<void>((resolve) => finish.push(resolve)) : Promise.resolve()));
+    const { core } = fakeCore({ tick });
+    const { io, exit, deliver } = fakeIo();
+    runHost(io, { makeCore: async () => core, makeMcp: fakeMcp, tickMs: 1, syncMs: LONG });
+
+    deliver(init());
+    await vi.waitFor(() => expect(finish.length).toBeGreaterThanOrEqual(2));
+    deliver({ type: "stop" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(exit).not.toHaveBeenCalled();
+
+    finish.forEach((done) => done());
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    const cardTicks = tick.mock.calls.filter(([type]) => type === "card").length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tick.mock.calls.filter(([type]) => type === "card")).toHaveLength(cardTicks);
   });
 
   test("a long card does not stop the import loop", async () => {
@@ -163,7 +183,7 @@ describe("runHost", () => {
 
     deliver(init());
     await vi.waitFor(() => expect(tick.mock.calls.filter(([type]) => type === "import").length).toBeGreaterThanOrEqual(3));
-    expect(tick.mock.calls.filter(([type]) => type === "card")).toHaveLength(1);
+    expect(tick.mock.calls.filter(([type]) => type === "card").length).toBeGreaterThanOrEqual(1);
     deliver({ type: "stop" });
     releaseCard();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
@@ -200,8 +220,9 @@ describe("runHost", () => {
 
     deliver(init());
     await vi.waitFor(() => expect(runSync).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(tick).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(tick.mock.calls.length).toBeGreaterThanOrEqual(2));
     deliver({ type: "stop" });
+    const ticksAtStop = tick.mock.calls.length;
     open.get("import")!();
     await new Promise((resolve) => setTimeout(resolve, 20));
     open.get("card")!();
@@ -209,7 +230,7 @@ describe("runHost", () => {
     expect(exit).not.toHaveBeenCalled();
     open.get("sync")!();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(tick).toHaveBeenCalledTimes(2);
+    expect(tick).toHaveBeenCalledTimes(ticksAtStop);
   });
 
   test("stop disposes the core before exit", async () => {

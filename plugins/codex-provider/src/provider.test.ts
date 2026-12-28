@@ -98,7 +98,7 @@ describe.skipIf(process.platform === "win32")("codex provider", () => {
       expect(result).toEqual({ output: { cards: [] }, usage: { inputTokens: 13031, outputTokens: 192 } });
       const call = (await f.calls()).find((c) => c.argv[0] === "exec")!;
       expect(call.argv).toEqual(
-        expect.arrayContaining(["--ephemeral", "--ignore-user-config", "--ignore-rules", "read-only", "shell_tool", "unified_exec"]),
+        expect.arrayContaining(["--ephemeral", "--ignore-user-config", "--ignore-rules", "read-only", "shell_tool", "unified_exec", "-c", 'model_reasoning_effort="low"']),
       );
       expect(call.argv.join(" ")).not.toContain(REQ.user);
       expect(call.argv.at(-1)).toBe("-");

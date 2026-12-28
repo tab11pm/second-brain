@@ -141,6 +141,8 @@ export function createCodexProvider(o: CodexProviderOptions = {}): PluginModule 
           const args = [
             "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
             "-s", "read-only", "-C", work, "--output-schema", schemaFile, "--json",
+            // Cards are simple extraction; long reasoning only costs time.
+            "-c", 'model_reasoning_effort="low"',
           ];
           for (const feature of DISABLED) args.push("--disable", feature);
           if (cfg.model) args.push("-m", cfg.model);

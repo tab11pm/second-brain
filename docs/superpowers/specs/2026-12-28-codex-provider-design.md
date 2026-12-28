@@ -25,7 +25,7 @@
 - Не проверено: ответ при исчерпанном лимите, работа без входа, Windows.
 
 ## Плагин `plugins/codex-provider`
-- Запуск без shell, запрос только через stdin. Аргументы: `exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check -s read-only --output-schema <файл> --json -`, рабочая папка — новая пустая временная, удаляется всегда. Отключены `shell_tool`, `unified_exec`, `apps`, `plugins`, `hooks`, `browser_use`, `computer_use`, `image_generation`, `multi_agent`. `-m` добавляется, только если модель указана.
+- Запуск без shell, запрос только через stdin. Аргументы: `exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check -s read-only --output-schema <файл> --json -c model_reasoning_effort="low" -`, рабочая папка — новая пустая временная, удаляется всегда. Отключены `shell_tool`, `unified_exec`, `apps`, `plugins`, `hooks`, `browser_use`, `computer_use`, `image_generation`, `multi_agent`. `-m` добавляется, только если модель указана.
 - `--ephemeral` обязателен: иначе запрос попадёт в `~/.codex/sessions` и будет импортирован как новый чат.
 - Окружение процесса — белый список (`PATH`, `HOME`, `CODEX_HOME`, прокси, локаль, системные переменные Windows). `OPENAI_API_KEY` и `CODEX_API_KEY` не передаются: иначе списание может пойти с ключа, а не с подписки.
 - Любое событие вызова инструмента в потоке `--json` прерывает запуск с ошибкой `unsafe_output`, без повтора.

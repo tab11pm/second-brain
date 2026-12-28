@@ -129,7 +129,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
   const runner = createRunner({
     repo,
     now,
-    concurrency: { import: 1, card: 1 },
+    concurrency: { import: 1, card: 3 },
     handlers: createHandlers({ repo, host, events, now, activeProvider }),
     env: async () => {
       const row = await readProviderRow(repo);
