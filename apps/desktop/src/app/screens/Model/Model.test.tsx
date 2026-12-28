@@ -218,6 +218,7 @@ const CODEX_OPTION: ProviderOptionDto = {
   id: "codex-provider",
   name: "Codex (подписка ChatGPT)",
   auth: "none",
+  executable: "codex",
   hasKey: false,
   settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
 };
@@ -225,6 +226,7 @@ const API_OPTION: ProviderOptionDto = {
   id: "openai-compatible",
   name: "OpenAI-совместимый провайдер",
   auth: "api-key",
+  executable: "",
   hasKey: false,
   settings: { baseUrl: "https://llm.example/v1", model: "gpt-demo", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
 };
@@ -292,6 +294,7 @@ describe("model screen: provider choice", () => {
       id: "llm.other",
       name: "Другой провайдер",
       auth: "none",
+      executable: "",
       hasKey: false,
       settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
     };
@@ -301,7 +304,7 @@ describe("model screen: provider choice", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Другой провайдер" }));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("будет отправлен указанному провайдеру");
+    expect(dialog.textContent).toContain("будет передан плагину «Другой провайдер», а он отправит его своей модели.");
     expect(dialog.textContent).not.toContain("OpenAI");
     fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
     fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
@@ -341,6 +344,49 @@ function deferred<T>() {
   const promise = new Promise<T>((r) => (resolve = r));
   return { promise, resolve };
 }
+
+describe("model screen: program path", () => {
+  const CLAUDE_OPTION: ProviderOptionDto = {
+    id: "claude-subscription",
+    name: "Claude (подписка, личный плагин)",
+    auth: "none",
+    executable: "claude",
+    hasKey: false,
+    settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
+  };
+  const PLAIN_OPTION: ProviderOptionDto = { ...CLAUDE_OPTION, id: "llm.plain", name: "Простой плагин", executable: "" };
+  const ALL = (providers: ProviderOptionDto[]) => ({ ...TWO, pluginId: "", baseUrl: "", model: "", providers });
+
+  it("a program path field is named for the provider's program; Codex keeps its own words", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => ALL([CLAUDE_OPTION, CODEX_OPTION]), getUsage: async () => USAGE }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "Claude (подписка, личный плагин)" }));
+    expect(screen.getByLabelText("Путь к программе")).toBeTruthy();
+    expect(screen.getByText("Необязательно. Укажите, если приложение не нашло программу само.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    expect(screen.getByLabelText("Путь к Codex")).toBeTruthy();
+    expect(screen.queryByLabelText("Путь к программе")).toBeNull();
+  });
+
+  it("a provider without an executable has no program path field", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => ALL([PLAIN_OPTION, CODEX_OPTION]), getUsage: async () => USAGE }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "Простой плагин" }));
+    expect(screen.queryByLabelText("Путь к программе")).toBeNull();
+    expect(screen.queryByLabelText("Путь к Codex")).toBeNull();
+  });
+
+  it("the optional model hint and the warning name Codex only for Codex", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => ALL([PLAIN_OPTION, CODEX_OPTION]), getUsage: async () => USAGE }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "Простой плагин" }));
+    expect(screen.getByText("Необязательно. Пусто — модель по умолчанию.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(
+      "Подготовленный (замаскированный) текст сессий будет передан плагину «Простой плагин», а он отправит его своей модели.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    expect(screen.getByText("Необязательно. Пусто — модель выберет Codex.")).toBeTruthy();
+  });
+});
 
 describe("model screen: model list", () => {
   it("codex loads its models by itself, and the default choice saves an empty model", async () => {

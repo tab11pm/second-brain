@@ -173,6 +173,8 @@ function ProviderFields({
   const [selectedId, setSelectedId] = useState(() => initialProviderId(settings));
   const option = options.find((p) => p.id === selectedId);
   const none = option?.auth === "none";
+  const isCodex = selectedId === CODEX_ID;
+  const executable = option?.executable ?? "";
   const hasKey = option?.hasKey ?? settings.hasKey;
   const target: Target = { id: selectedId, multi, none };
   const [form, setForm] = useState<FormState>(() => formFrom(option?.settings ?? settings, simulator !== null && !none));
@@ -281,7 +283,7 @@ function ProviderFields({
   const showReload = option !== undefined && (typedChanged || current !== null);
   const modelHint = (
     <>
-      {none && <span className="block">{ru["provider.model.optional"]}</span>}
+      {none && <span className="block">{isCodex ? ru["provider.model.optional"] : ru["provider.model.optional.generic"]}</span>}
       {current?.loading && <span className="block">{ru["provider.models.loading"]}</span>}
       {current?.error && <span className="block">{current.error}</span>}
       {current && !current.loading && models.length === 0 && <span className="block">{ru["provider.models.manualHint"]}</span>}
@@ -362,7 +364,7 @@ function ProviderFields({
                   <SelectValue placeholder={ru["provider.model.placeholder"]} />
                 </SelectTrigger>
                 <SelectContent>
-                  {none && <SelectItem value={DEFAULT_MODEL}>{ru["provider.model.default"]}</SelectItem>}
+                  {none && <SelectItem value={DEFAULT_MODEL}>{isCodex ? ru["provider.model.default"] : ru["provider.model.default.generic"]}</SelectItem>}
                   {shown.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name}
@@ -394,8 +396,12 @@ function ProviderFields({
         <details ref={advanced} open={advancedStartsOpen} className="border-t border-border py-5">
           <summary className="cursor-pointer text-sm font-semibold">{ru["provider.advanced"]}</summary>
           <div className="pt-1">
-            {none && (
-              <SettingRow label={ru["provider.path"]} htmlFor={`${id}-path`} hint={ru["provider.path.hint"]}>
+            {executable !== "" && (
+              <SettingRow
+                label={isCodex ? ru["provider.path"] : ru["provider.path.generic"]}
+                htmlFor={`${id}-path`}
+                hint={isCodex ? ru["provider.path.hint"] : ru["provider.path.hint.generic"]}
+              >
                 <Input id={`${id}-path`} value={form.executablePath} onChange={field("executablePath")} />
               </SettingRow>
             )}
@@ -429,9 +435,11 @@ function ProviderFields({
           <AlertDialogHeader>
             <AlertDialogTitle>{ru["provider.warning.title"]}</AlertDialogTitle>
             <AlertDialogDescription>
-              {selectedId === CODEX_ID
+              {isCodex
                 ? ru["provider.warning.body.codex"]
-                : simulator !== null
+                : none
+                  ? ru["provider.warning.body.plugin"]!.replace("{name}", option?.name ?? "")
+                  : simulator !== null
                   ? ru["provider.warning.body"]
                   : ru["provider.warning.body.app"]}
             </AlertDialogDescription>

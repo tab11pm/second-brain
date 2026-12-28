@@ -250,6 +250,7 @@ export interface ProviderOptionDto {
     tokenLimit: number | null;
     tariff: Tariff | null;
   };
+  executable: string; // "" when the provider runs no local program
 }
 
 // Never contains the key.

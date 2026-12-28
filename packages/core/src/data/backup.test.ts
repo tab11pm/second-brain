@@ -103,9 +103,10 @@ describe("createBackup and restoreBackup", () => {
 
 describe("restoreBackup and provider rows", () => {
   test("restore drops the executable path of every provider row", async () => {
-    const { deps } = setup();
+    const CODEX = definePlugin({ manifest: manifest("llm.codex", "llm-provider"), llmProvider: { ...createFakeProvider(), auth: "none", executable: "codex" } });
+    const { deps } = setup({ extraProviders: [CODEX] });
     const core = await createCore(deps);
-    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY, executablePath: "/usr/bin/codex" });
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.codex", baseUrl: "", model: "", executablePath: "/usr/bin/codex" });
     const file = await core.createBackup();
     const fresh = setup();
     await (await createCore(fresh.deps)).restoreBackup(file.content);

@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { childEnv, findCodex, searchDirs } from "./find";
+import { childEnv, findCodex, findProgram, searchDirs } from "./find";
 
 // Only temp dirs here: a real codex on this machine must never be picked up.
 let root: string;
@@ -64,6 +64,14 @@ describe("childEnv", () => {
       HTTPS_PROXY: "http://proxy",
       PATH: ["/x", "/y"].join(delimiter),
     });
+  });
+});
+
+describe("findProgram", () => {
+  it("finds any named program in the same dirs, and nothing when it is absent", async () => {
+    const shim = await executable(join(home, ".local", "share", "mise", "shims", "claude"));
+    expect(await findProgram({ name: "claude", env: { PATH: emptyPath }, home, platform: "linux" })).toBe(shim);
+    expect(await findProgram({ name: "missing", env: { PATH: emptyPath }, home, platform: "linux" })).toBeNull();
   });
 });
 
