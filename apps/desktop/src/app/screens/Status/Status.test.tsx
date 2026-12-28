@@ -308,4 +308,62 @@ describe("status screen", () => {
     expect(ai.getAttribute("aria-valuetext")).toBe("1, карточек готово из 4");
     expect(within(ai.parentElement!).getByText("1")).toBeTruthy();
   });
+
+  describe("stage activity and waves", () => {
+    type Counts = CoreStatus["jobCountsByType"]["import"];
+    const sized = (c: Partial<Counts>): Counts => ({ ...STATUS.jobCountsByType.import, ...c });
+    // Renders the screen with one status poll and returns the wave switch the sounds layer receives.
+    function renderStatus(status: CoreStatus) {
+      const setWaves = vi.fn();
+      renderWithApp(<Status />, {
+        core: createFakeCore({ getStatus: async () => status, listJobs: async () => [] }),
+        sounds: { play: vi.fn(), setWaves, refreshWaves: vi.fn() },
+      });
+      return setWaves;
+    }
+    // The stepper stages whose pill shows as active, by their labels.
+    async function activeStages(): Promise<string[]> {
+      await screen.findByRole("progressbar", { name: "Сбор" });
+      return screen
+        .getAllByRole("progressbar")
+        .filter((pill) => pill.hasAttribute("data-active"))
+        .map((pill) => pill.getAttribute("aria-label") ?? "");
+    }
+
+    it("collecting: collect and index are active and the waves run", async () => {
+      const setWaves = renderStatus({ ...STATUS, jobCounts: { ...STATUS.jobCounts, running: 1 }, jobCountsByType: { ...STATUS.jobCountsByType, import: sized({ running: 1 }) } });
+      expect(await activeStages()).toEqual(["Сбор", "Индексация"]);
+      expect(setWaves).toHaveBeenCalledWith(true);
+    });
+
+    it("indexing with messages in the search: index is active and the waves run", async () => {
+      const setWaves = renderStatus({ ...STATUS, counts: { ...STATUS.counts, messages: 386 }, jobCountsByType: { ...STATUS.jobCountsByType, import: sized({ queued: 2, succeeded: 386 }) } });
+      expect(await activeStages()).toEqual(["Сбор", "Индексация"]);
+      expect(setWaves).toHaveBeenCalledWith(true);
+    });
+
+    it("cards: only AI is active while a card runs past a blocked one, and the waves run", async () => {
+      const setWaves = renderStatus({ ...STATUS, blockedCount: 1, jobCounts: { ...STATUS.jobCounts, running: 15, queued: 10 }, jobCountsByType: { ...STATUS.jobCountsByType, card: { ...STATUS.jobCountsByType.card, running: 15, queued: 10 } } });
+      expect(await activeStages()).toEqual(["AI-обработка"]);
+      expect(setWaves).toHaveBeenCalledWith(true);
+    });
+
+    it("all cards blocked and nothing running: no stage is active and the waves stay off", async () => {
+      const setWaves = renderStatus({ ...STATUS, blockedCount: 4, jobCounts: { ...STATUS.jobCounts, queued: 4 }, jobCountsByType: { ...STATUS.jobCountsByType, card: { ...STATUS.jobCountsByType.card, queued: 4 } } });
+      expect(await activeStages()).toEqual([]);
+      expect(setWaves).not.toHaveBeenCalledWith(true);
+    });
+
+    it("paused: no stage is active even with running jobs", async () => {
+      const setWaves = renderStatus({ ...STATUS, paused: true, jobCounts: { ...STATUS.jobCounts, running: 2 }, jobCountsByType: { ...STATUS.jobCountsByType, import: sized({ running: 2 }) } });
+      expect(await activeStages()).toEqual([]);
+      expect(setWaves).not.toHaveBeenCalledWith(true);
+    });
+
+    it("first load alone is not work: finished jobs already there keep every stage still", async () => {
+      const setWaves = renderStatus({ ...STATUS, counts: { ...STATUS.counts, messages: 500 }, jobCountsByType: { ...STATUS.jobCountsByType, import: sized({ succeeded: 10 }), card: { ...STATUS.jobCountsByType.card, succeeded: 99 } } });
+      expect(await activeStages()).toEqual([]);
+      expect(setWaves).not.toHaveBeenCalledWith(true);
+    });
+  });
 });

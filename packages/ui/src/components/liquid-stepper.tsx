@@ -21,7 +21,7 @@ export type LiquidStep = {
   /** Finished items and the total; total 0 means nothing to do yet. */
   done: number;
   total: number;
-  /** Work is running. Only shown in the caption; the motion follows the value. */
+  /** Work is running: a light runs over the pill (the liquid still follows the value). */
   active?: boolean;
   /** Count shown inside the pill on the right, e.g. "12 из 15" or "12". */
   value?: string;
@@ -69,6 +69,33 @@ const edgePath = (x: (y: number) => number) => {
 };
 const FRONT_D = edgePath(frontX);
 const BACK_D = edgePath(backX);
+
+// Light of an active step: each crest is nested shapes that share one curved leading edge, so the fade follows the
+// curve. Built once at load; a stage paints the same shapes in its own tint. The layer moves by one period (260px).
+const FLOW_P = 260;
+const FLOW_W = 1560;
+const FLOW_WIDTHS = [4, 11, 18, 25, 32, 39, 46, 53, 60];
+// Nine stacked shapes: 1 - (1 - a)^9 is about 0.32 at the crest.
+const FLOW_ALPHA = 0.0425;
+const FLOW_CRESTS = [[90, 7, 0.4, 1], [205, 5.5, 2.6, 0.75]] as const;
+const FLOW_TINTS = ["#a79cf5", "#86b0ff", "#5fe0c4"];
+// Per stage, so white text keeps 4.5:1 on the brightest crest (the green and the blue are darker and go lower).
+const FLOW_SCALE = [1, 0.92, 0.5];
+const flowEdge = (x0: number, a: number, ph: number) => {
+  const p: [number, number][] = [];
+  for (let y = -4; y <= PILL_H + 4; y += 4)
+    p.push([x0 + a * Math.sin((2 * Math.PI * y) / 88 + ph) + a * 0.45 * Math.sin((2 * Math.PI * y) / 47 + ph * 1.7), y]);
+  return p;
+};
+const flowArea = (x0: number, a: number, ph: number, w: number) => {
+  const f = flowEdge(x0, a, ph);
+  const b = flowEdge(x0 - w, a * 0.6, ph - 0.5).reverse();
+  return "M" + [...f, ...b].map((q) => `${q[0].toFixed(1)},${q[1]}`).join("L") + "Z";
+};
+const FLOW_SHAPES: { d: string; alpha: number }[] = [];
+for (let k = 0; k < FLOW_W / FLOW_P; k++)
+  for (const [x, a, ph, m] of FLOW_CRESTS)
+    for (const w of FLOW_WIDTHS) FLOW_SHAPES.push({ d: flowArea(k * FLOW_P + x, a, ph, w * m), alpha: FLOW_ALPHA * m });
 
 type Spring = { x: number; v: number };
 type Geo = { w: number; spans: Span[] };
@@ -400,6 +427,7 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
               <div
                 ref={(el) => void (pillEls.current[i] = el)}
                 role="progressbar"
+                data-active={s.active ? "on" : undefined}
                 aria-label={s.label}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -407,6 +435,14 @@ export function LiquidStepper({ steps, className }: { steps: LiquidStep[]; class
                 aria-valuetext={s.value ? `${s.value}, ${s.caption}` : s.caption}
                 className="relative h-[76px]"
               >
+                {/* Above the liquid, below the text. Only the svg moves (CSS), and only while the step is active. */}
+                <span aria-hidden="true" className="liquid-light pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+                  <svg className="liquid-light-wave" width={FLOW_W} height={PILL_H} viewBox={`0 0 ${FLOW_W} ${PILL_H}`}>
+                    {FLOW_SHAPES.map((f, j) => (
+                      <path key={j} d={f.d} fill={FLOW_TINTS[i]} fillOpacity={f.alpha * FLOW_SCALE[i]!} />
+                    ))}
+                  </svg>
+                </span>
                 <div className="relative flex h-full flex-wrap content-center items-center justify-between gap-x-2 px-[26px] text-[14px] font-semibold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]">
                   <span className="min-w-0 truncate">{s.label}</span>
                   {s.value !== undefined && <span className="shrink-0 whitespace-nowrap tabular-nums">{s.value}</span>}

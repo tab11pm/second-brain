@@ -7,7 +7,7 @@ import { Button, buttonVariants, cn, LiquidStepper, Spinner, type LiquidStep } f
 import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { qk } from "../../queries";
-import { progressingJobs, stageTotal } from "../../queue-progress";
+import { progressingJobs, stageTotal, type StageWork, useStageWork } from "../../queue-progress";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
@@ -77,6 +77,7 @@ export function Status() {
   });
   const summary = useMemo(() => (jobs.data ? summarize(jobs.data) : null), [jobs.data]);
   const data = status.data && summary ? { status: status.data, summary } : null;
+  const work = useStageWork(status.data);
   return (
     <div className="panel-read flex min-h-0 flex-1 flex-col overflow-auto rounded-[18px]">
       <div className="mx-auto flex w-full max-w-[900px] flex-col gap-7 px-8 py-7">
@@ -98,7 +99,7 @@ export function Status() {
         {act.isError && <p role="alert">{errorText(act.error)}</p>}
         <ScreenState query={status}>
           <ScreenState query={jobs}>
-            {data && <Body status={data.status} summary={data.summary} projects={projects.data ?? []} act={act} />}
+            {data && <Body status={data.status} summary={data.summary} projects={projects.data ?? []} act={act} work={work} />}
           </ScreenState>
         </ScreenState>
       </div>
@@ -159,20 +160,31 @@ function QueueButtons({ status, act }: { status: CoreStatus; act: Act }) {
   );
 }
 
-function Body({ status, summary, projects, act }: { status: CoreStatus; summary: JobSummary; projects: ProjectDto[]; act: Act }) {
+function Body({
+  status,
+  summary,
+  projects,
+  act,
+  work,
+}: {
+  status: CoreStatus;
+  summary: JobSummary;
+  projects: ProjectDto[];
+  act: Act;
+  work: StageWork;
+}) {
   const imports = summary.byType.import;
   const cards = summary.byType.card;
   const importTotal = stageTotal(imports);
   const cardTotal = stageTotal(cards);
-  const blocked = summary.blockedProvider + summary.blockedBudget;
-  // The same condition that animates the stepper below: the waves follow what the screen shows as work.
-  useWaves(imports.running > 0 || (cards.running > 0 && blocked === 0), status.paused);
+  // The same stage work that lights the stepper and the menu bars: the waves follow what the screen shows as work.
+  useWaves(work.collect || work.index || work.ai);
   const steps: LiquidStep[] = [
     {
       label: ru["status.stage.collect"]!,
       done: imports.succeeded,
       total: importTotal,
-      active: imports.running > 0,
+      active: work.collect,
       value: fmt(imports.succeeded),
       caption: importTotal > 0 ? ru["status.caption.sessions"]! : ru["status.progress.none"]!,
     },
@@ -182,6 +194,7 @@ function Body({ status, summary, projects, act }: { status: CoreStatus; summary:
       // and search reads them straight from that table, so the index follows the import's fraction.
       done: imports.succeeded,
       total: importTotal,
+      active: work.index,
       value: fmt(status.counts.messages),
       caption:
         status.counts.messages > 0
@@ -194,7 +207,7 @@ function Body({ status, summary, projects, act }: { status: CoreStatus; summary:
       label: ru["status.stage.ai"]!,
       done: cards.succeeded,
       total: cardTotal,
-      active: cards.running > 0 && blocked === 0,
+      active: work.ai,
       value: fmt(cards.succeeded),
       caption: cardTotal > 0 ? ru["status.caption.cardsOf"]!.replace("{total}", fmt(cardTotal)) : ru["status.progress.none"]!,
     },

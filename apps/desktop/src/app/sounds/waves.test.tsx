@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { SoundsProvider } from "./context";
 import { createWaveLayer, makeWaveBuffers, WAVE_LEVEL } from "./waves";
-import { useWaves, WAVE_HOLD_MS, WAVE_POLL_GAP_MS } from "./use-waves";
+import { useWaves, WAVE_HOLD_MS } from "./use-waves";
 import { createSoundScheduler } from "./scheduler";
 import type { SoundPlayer } from "./player";
 
@@ -122,60 +122,21 @@ describe("useWaves", () => {
     vi.useRealTimers();
   });
 
-  it("starts the waves while work runs, and holds them for four seconds after the last running render", () => {
-    const { rerender } = renderHook(({ working, paused }) => useWaves(working, paused), {
-      wrapper,
-      initialProps: { working: true, paused: false },
-    });
+  it("the waves follow the working flag: on while work runs, off the moment it stops", () => {
+    const { rerender } = renderHook(({ working }) => useWaves(working), { wrapper, initialProps: { working: true } });
     expect(setWaves).toHaveBeenLastCalledWith(true);
-    act(() => vi.advanceTimersByTime(3000));
-    rerender({ working: true, paused: false });
-    act(() => vi.advanceTimersByTime(500));
-    rerender({ working: false, paused: false });
-    // The last running render was at 3000 ms: the hold ends at 3000 + WAVE_HOLD_MS.
-    act(() => vi.advanceTimersByTime(WAVE_HOLD_MS - 501));
-    expect(setWaves).not.toHaveBeenCalledWith(false);
-    act(() => vi.advanceTimersByTime(1));
-    expect(setWaves).toHaveBeenLastCalledWith(false);
-  });
-
-  it("work that ends after a quiet stretch (no render while it ran) holds from one poll before the render that sees the end", () => {
-    const { rerender } = renderHook(({ working, paused }) => useWaves(working, paused), {
-      wrapper,
-      initialProps: { working: true, paused: false },
-    });
-    act(() => vi.advanceTimersByTime(10_000));
-    rerender({ working: false, paused: false });
-    expect(setWaves).not.toHaveBeenCalledWith(false);
-    act(() => vi.advanceTimersByTime(WAVE_HOLD_MS - WAVE_POLL_GAP_MS - 1));
-    expect(setWaves).not.toHaveBeenCalledWith(false);
-    act(() => vi.advanceTimersByTime(1));
-    expect(setWaves).toHaveBeenLastCalledWith(false);
-  });
-
-  it("a pause fades at once, with no hold", () => {
-    const { rerender } = renderHook(({ working, paused }) => useWaves(working, paused), {
-      wrapper,
-      initialProps: { working: true, paused: false },
-    });
-    rerender({ working: true, paused: true });
+    rerender({ working: false });
     expect(setWaves).toHaveBeenLastCalledWith(false);
   });
 
   it("leaving the screen stops the waves at once", () => {
-    const { unmount } = renderHook(({ working, paused }) => useWaves(working, paused), {
-      wrapper,
-      initialProps: { working: true, paused: false },
-    });
+    const { unmount } = renderHook(({ working }) => useWaves(working), { wrapper, initialProps: { working: true } });
     unmount();
     expect(setWaves).toHaveBeenLastCalledWith(false);
   });
 
   it("an idle queue never turns the waves on", () => {
-    renderHook(({ working, paused }) => useWaves(working, paused), {
-      wrapper,
-      initialProps: { working: false, paused: false },
-    });
+    renderHook(({ working }) => useWaves(working), { wrapper, initialProps: { working: false } });
     act(() => vi.advanceTimersByTime(WAVE_HOLD_MS * 2));
     expect(setWaves).not.toHaveBeenCalledWith(true);
   });

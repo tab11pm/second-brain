@@ -5,14 +5,14 @@ import { cn, drawnLevel } from "@second-brain/ui";
 import { useCore } from "../core-context";
 import { ru } from "../i18n/ru";
 import { qk } from "../queries";
-import { progressingJobs, stageTotal } from "../queue-progress";
+import { progressingJobs, stageTotal, type StageWork, useStageWork } from "../queue-progress";
 
 // The queue at a glance, above Settings in the menu: one bar per stage, one label and one state line.
 // Collect and index both read the imports, as on the Status screen; AI reads the cards.
-const STAGES: { label: string; type: JobDto["type"]; fill: string }[] = [
-  { label: "collect", type: "import", fill: "bg-stage-1" },
-  { label: "index", type: "import", fill: "bg-stage-2" },
-  { label: "ai", type: "card", fill: "bg-stage-3" },
+const STAGES: { key: "collect" | "index" | "ai"; label: string; type: JobDto["type"]; fill: string }[] = [
+  { key: "collect", label: "collect", type: "import", fill: "bg-stage-1" },
+  { key: "index", label: "index", type: "import", fill: "bg-stage-2" },
+  { key: "ai", label: "ai", type: "card", fill: "bg-stage-3" },
 ];
 
 export function WorkSummary() {
@@ -21,7 +21,8 @@ export function WorkSummary() {
   const s = status.data;
   const state = s === undefined ? null : summaryState(s);
   const failed = s !== undefined && !s.paused && s.jobCounts.failed > 0;
-  const bars = s === undefined ? [] : barsOf(s);
+  const work = useStageWork(s);
+  const bars = s === undefined ? [] : barsOf(s, work);
 
   return (
     <NavLink
@@ -57,14 +58,14 @@ export function WorkSummary() {
 
 // An empty queue is finished: every bar full. A stage with no jobs in a busy queue stays empty. A started stage
 // is drawn at least a little (drawnLevel), so 4 of 25 527 does not look empty.
-function barsOf(s: CoreStatus) {
+function barsOf(s: CoreStatus, work: StageWork) {
   const queueEmpty = stageTotal(s.jobCounts) === 0;
   return STAGES.map((stage) => {
     const counts = s.jobCountsByType[stage.type];
     const total = stageTotal(counts);
     const level = queueEmpty ? 1 : total === 0 ? 0 : drawnLevel(counts.succeeded / total);
-    // Paused, finished or blocked stages stand still: a blocked card is waiting for a model or budget.
-    const moving = !s.paused && counts.running > 0 && (stage.type === "import" || s.blockedCount === 0);
+    // The same stage work as the Status stepper: paused, finished and waiting stages stand still.
+    const moving = stage.key === "collect" ? work.collect : stage.key === "index" ? work.index : work.ai;
     return { label: stage.label, fill: stage.fill, level, running: moving };
   });
 }

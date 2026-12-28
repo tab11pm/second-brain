@@ -261,3 +261,31 @@ describe("LiquidStepper", () => {
     expect(cover?.getAttribute("opacity")).toBe("0");
   });
 });
+
+describe("LiquidStepper: the light of an active step", () => {
+  it("an active step has its moving light over the liquid and under the text; an idle one has it too (hidden and paused by CSS)", () => {
+    const { container } = render(
+      <LiquidStepper
+        steps={[
+          { label: "Сбор", done: 10, total: 10, active: true, value: "10", caption: "сессий" },
+          { label: "Индексация", done: 10, total: 10, caption: "документов" },
+          { label: "AI-обработка", done: 0, total: 25527, active: true, value: "0", caption: "карточек" },
+        ]}
+      />,
+    );
+    const lights = container.querySelectorAll<HTMLElement>(".liquid-light");
+    expect(lights).toHaveLength(3);
+    for (const light of lights) {
+      expect(light.getAttribute("aria-hidden")).toBe("true");
+      // 6 periods x 2 crests x 9 nested shapes.
+      expect(light.querySelectorAll("svg.liquid-light-wave > path")).toHaveLength(108);
+    }
+    const bars = [...container.querySelectorAll<HTMLElement>('[role="progressbar"]')];
+    expect(bars.map((b) => b.hasAttribute("data-active"))).toEqual([true, false, true]);
+    // The light sits in its own pill, before the label, so the text paints on top.
+    expect(lights[0]!.parentElement).toBe(bars[0]);
+    expect(lights[0]!.nextElementSibling?.textContent).toContain("Сбор");
+    expect(lights[0]!.querySelector("path")!.getAttribute("fill")).toBe("#a79cf5");
+    expect(screen.getByRole("progressbar", { name: "Сбор" }).textContent).toContain("10");
+  });
+});
