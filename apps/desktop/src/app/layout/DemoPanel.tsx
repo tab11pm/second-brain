@@ -38,7 +38,7 @@ function Controls({ simulator }: { simulator: Simulator }) {
   const core = useCore();
   const client: QueryClient = useQueryClient();
   const status = useQuery({ queryKey: qk.status, queryFn: () => core.getStatus() });
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [flags, setFlags] = useState<DemoFlags>(() => simulator.flags());
   const [failed, setFailed] = useState(false);
 

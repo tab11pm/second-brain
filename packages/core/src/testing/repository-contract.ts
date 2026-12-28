@@ -78,6 +78,43 @@ export function runRepositoryContract(name: string, make: () => Promise<Reposito
       expect(await repo.read((tx) => tx.all("sessions"))).toHaveLength(3);
     });
 
+    test("all distinguishes null and missing JSON fields", async () => {
+      await repo.write(async (tx) => {
+        await tx.put("projects", project("p-1", { canonicalPath: null }));
+      });
+      expect((await repo.read((tx) => tx.all("projects", { canonicalPath: null }))).map((row) => row.id)).toEqual(["p-1"]);
+      expect(await repo.read((tx) => tx.all("projects", { canonicalPath: undefined }))).toEqual([]);
+    });
+
+    test("all distinguishes scalar JSON values by strict equality", async () => {
+      await repo.write(async (tx) => {
+        await tx.put("settings", setting("bool", true));
+        await tx.put("settings", setting("number", 1));
+        await tx.put("settings", setting("string", "1"));
+        await tx.put("settings", setting("null", null));
+      });
+      for (const [value, id] of [[true, "bool"], [1, "number"], ["1", "string"], [null, "null"]] as const) {
+        expect((await repo.read((tx) => tx.all("settings", { value }))).map((row) => row.id)).toEqual([id]);
+      }
+    });
+
+    test("count matches all with the same filter", async () => {
+      await repo.write(async (tx) => {
+        await tx.put("sessions", session("s-1", { sourceId: "a", projectId: "p-1" }));
+        await tx.put("sessions", session("s-2", { sourceId: "a", projectId: "p-2" }));
+        await tx.put("sessions", session("s-3", { sourceId: "b", projectId: "p-1" }));
+        await tx.put("settings", setting("bool", true));
+        await tx.put("settings", setting("number", 1));
+      });
+      expect(await repo.read((tx) => tx.count("sessions"))).toBe(3);
+      expect(await repo.read((tx) => tx.count("sessions", { sourceId: "a" }))).toBe(2);
+      expect(await repo.read((tx) => tx.count("sessions", { sourceId: "a", projectId: "p-1" }))).toBe(1);
+      expect(await repo.read((tx) => tx.count("sessions", { sourceId: "none" }))).toBe(0);
+      expect(await repo.read((tx) => tx.count("settings", { value: true }))).toBe(1);
+      expect(await repo.read((tx) => tx.count("settings", { value: 1 }))).toBe(1);
+      expect(await repo.read((tx) => tx.count("settings", { value: null }))).toBe(0);
+    });
+
     test("write returns the callback result", async () => {
       expect(await repo.write(async () => 42)).toBe(42);
     });
@@ -115,6 +152,11 @@ export function runRepositoryContract(name: string, make: () => Promise<Reposito
       await repo.write((tx) => tx.put("settings", setting("queue", { paused: true })));
       await repo.replaceAll({ projects: [project("p-1")] } as Dump);
       expect((await repo.dump()).settings).toEqual([]);
+    });
+
+    test("replaceAll keeps the last row when ids repeat", async () => {
+      await repo.replaceAll({ projects: [project("p-1", { displayName: "first" }), project("p-1", { displayName: "last" })] } as Dump);
+      expect(await repo.read((tx) => tx.get("projects", "p-1"))).toEqual(project("p-1", { displayName: "last" }));
     });
 
     test("dump returns all stores", async () => {

@@ -3,6 +3,7 @@ import type { CloseAction, SbBridge } from "@second-brain/core-host/bridge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@second-brain/ui";
 import { useShell } from "../../core-context";
 import { ru } from "../../i18n/ru";
+import { SettingRow } from "../Settings/SettingRow";
 
 const CLOSE_ACTION_KEY = ["shell", "closeAction"];
 
@@ -17,16 +18,14 @@ function Choice({ shell }: { shell: SbBridge }) {
   const qc = useQueryClient();
   const current = useQuery({ queryKey: CLOSE_ACTION_KEY, queryFn: () => shell.shell.getCloseAction() });
   const save = useMutation({
+    meta: { sound: 'done' },
     mutationFn: (a: CloseAction) => shell.shell.setCloseAction(a),
     onSettled: () => void qc.invalidateQueries({ queryKey: CLOSE_ACTION_KEY }),
   });
   return (
-    <section aria-labelledby="background-title" className="space-y-2 rounded-md border bg-card p-4">
-      <h2 id="background-title" className="font-semibold">
-        {ru["background.title"]}
-      </h2>
+    <SettingRow label={ru["background.title"]} htmlFor="background-choice">
       <Select value={current.data ?? ""} onValueChange={(v) => save.mutate(v as CloseAction)}>
-        <SelectTrigger aria-label={ru["background.title"]} className="w-64">
+        <SelectTrigger id="background-choice" className="w-full">
           <SelectValue placeholder={ru["background.unset"]} />
         </SelectTrigger>
         <SelectContent>
@@ -34,6 +33,6 @@ function Choice({ shell }: { shell: SbBridge }) {
           <SelectItem value="quit">{ru["background.quit"]}</SelectItem>
         </SelectContent>
       </Select>
-    </section>
+    </SettingRow>
   );
 }

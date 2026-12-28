@@ -363,3 +363,22 @@ describe("processCardJob", () => {
     expect(d.usage).toEqual([expect.objectContaining({ inputTokens: 4, outputTokens: 2 })]);
   });
 });
+
+test("other cards' atoms are read only when the answer supersedes an atom", async () => {
+  const repo = createMemoryRepository();
+  await seed(repo);
+  await repo.write(async (tx) => {
+    for (let i = 0; i < 200; i += 1) {
+      await tx.put("cards", { ...otherCard(), id: `k${i}` });
+      await tx.put("atoms", { id: `a${i}`, cardId: `k${i}`, type: "fact", text: `Old ${i}`, evidenceRefs: [], supersedesAtomId: null, confirmationStatus: null });
+    }
+  });
+  let atomReads = 0;
+  const counted: Repository = {
+    ...repo,
+    read: (fn) => repo.read((tx) => fn({ get: tx.get, count: tx.count, all: (store, where) => { if (store === "atoms") atomReads += 1; return tx.all(store, where); } })),
+  };
+  await processCardJob(deps(counted, createFakeProvider({ output: OUTPUT })), cardJob(), signal);
+  expect(atomReads).toBe(0);
+  expect(await repo.read((tx) => tx.all("cards", { chunkId: "c1" }))).toHaveLength(1);
+});

@@ -9,7 +9,7 @@ import { maskSecrets } from "../prep/mask";
 import { CHUNKING_VERSION, chunkMessages, type ChunkRef } from "../prep/chunk";
 import type { Repository } from "../repository";
 import type { ChunkRow, JobRow, MessageRow, SessionRow } from "../rows";
-import { newJob, openJobKeys } from "./schedule";
+import { hasOpenJob, newJob, stampOf } from "./schedule";
 
 export const DEFAULT_MAX_INPUT_CHARS = 2000;
 
@@ -30,6 +30,8 @@ export async function importSession(
   }));
   if (!loaded.session) return;
   const maxChars = maxInputChars(loaded.settings?.value);
+  // The stamp known now: a file that grows during this import differs from it at the next sync and is read again.
+  const startedStamp = stampOf(loaded.session);
 
   let session = loaded.session;
   let hasMore = true;
@@ -55,17 +57,18 @@ export async function importSession(
       if (!row) return;
       for (const m of plan.messages) await tx.put("messages", m);
       for (const c of plan.chunks) await tx.put("chunks", c);
-      const open = await openJobKeys(tx, "card");
       for (const chunkId of plan.chunkIds) {
         const key = `card:${chunkId}`;
-        if (open.has(key)) continue;
+        if (await hasOpenJob(tx, key)) continue;
         await tx.put("jobs", newJob("card", key, { chunkId, sessionId }, row.projectId, at));
       }
+      // The last page marks the import finished, in the same write as its cursor.
       await tx.put("sessions", {
         ...row,
         cursor: page.cursor,
         processedThroughOrder: plan.processedThroughOrder,
         issue: page.issues[0] ?? null,
+        ...(page.hasMore ? {} : { importedStamp: startedStamp }),
       });
     });
 
@@ -89,19 +92,23 @@ async function planPage(
   maxChars: number,
   now: Date,
 ): Promise<PagePlan> {
-  const snap = await repo.read<{ messages: MessageRow[]; chunks: ChunkRow[] }>(async (tx) => ({
-    messages: await tx.all("messages", { sessionId: session.id, current: true }),
-    chunks: await tx.all("chunks", { sessionId: session.id }),
-  }));
-
   const incoming: { externalId: string; order: number; role: MessageRow["role"]; eventAt: string | null; text: string; hash: string }[] = [];
   for (const m of page.messages) {
     const text = maskSecrets(m.text).text;
     incoming.push({ externalId: m.externalId, order: m.order, role: m.role, eventAt: m.eventAt, text, hash: await sha256(text) });
   }
 
-  // Classify against the snapshot; a repeated externalId later in the page is compared with its earlier revision.
-  const latest = new Map(snap.messages.map((m) => [m.externalMessageId, m]));
+  // Only the current revisions this page names are read, one keyed lookup each; the session is never loaded whole.
+  const latest = new Map<string, MessageRow>();
+  await repo.read(async (tx) => {
+    for (const m of incoming) {
+      if (latest.has(m.externalId)) continue;
+      const [old] = await tx.all("messages", { sessionId: session.id, externalMessageId: m.externalId, current: true });
+      if (old) latest.set(m.externalId, old);
+    }
+  });
+
+  // Classify; a repeated externalId later in the page is compared with its earlier revision.
   const messages = new Map<string, MessageRow>();
   const fresh: { row: MessageRow; supersedes: string | null }[] = [];
   const importedAt = now.toISOString();
@@ -128,10 +135,19 @@ async function planPage(
   }
 
   const processed = session.processedThroughOrder;
-  const texts = new Map<string, string>([
-    ...snap.messages.map((m): [string, string] => [m.id, m.maskedText]),
-    ...fresh.map(({ row }): [string, string] => [row.id, row.maskedText]),
-  ]);
+  // Existing chunks matter only when a changed message lies inside the processed range; otherwise the session is not read.
+  const needsOld = fresh.some(({ row, supersedes }) => supersedes !== null && row.order <= processed);
+  const snapChunks = needsOld ? await repo.read((tx) => tx.all("chunks", { sessionId: session.id })) : [];
+  const texts = new Map<string, string>(fresh.map(({ row }): [string, string] => [row.id, row.maskedText]));
+  if (needsOld) {
+    await repo.read(async (tx) => {
+      for (const id of new Set(snapChunks.flatMap((c) => c.refs.map((r) => r.messageId)))) {
+        if (texts.has(id)) continue;
+        const old = await tx.get("messages", id);
+        if (old?.current) texts.set(id, old.maskedText);
+      }
+    });
+  }
   const textOf = (id: string): string => {
     const text = texts.get(id);
     if (text === undefined) throw new Error(`chunk refers to unknown message ${id}`);
@@ -140,7 +156,7 @@ async function planPage(
 
   // A changed message inside the processed range keeps its chunks: refs move to the new revision, and any text
   // past what the old revision covered becomes new chunks (tails). Positions are kept, so the text may shift.
-  const chunks = new Map(snap.chunks.map((c) => [c.id, { ...c, refs: c.refs.map((r) => ({ ...r })) }]));
+  const chunks = new Map(snapChunks.map((c) => [c.id, { ...c, refs: c.refs.map((r) => ({ ...r })) }]));
   const regenerated = new Set<string>();
   const tails: { row: MessageRow; from: number }[] = [];
   for (const { row, supersedes } of fresh) {
@@ -161,8 +177,8 @@ async function planPage(
 
   // New messages past the processed range, and changed messages past it, are chunked; so are the tails.
   const inputs: { id: string; text: string; order: number; offset: number }[] = [];
-  for (const { row } of fresh) {
-    if (row.order > processed) inputs.push({ id: row.id, text: row.maskedText, order: row.order, offset: 0 });
+  for (const { row, supersedes } of fresh) {
+    if (supersedes === null || row.order > processed) inputs.push({ id: row.id, text: row.maskedText, order: row.order, offset: 0 });
   }
   for (const { row, from } of tails) inputs.push({ id: row.id, text: row.maskedText.slice(from), order: row.order, offset: from });
   inputs.sort((a, b) => a.order - b.order);
@@ -202,7 +218,7 @@ function remapRefs(refs: ChunkRef[], oldId: string, newId: string, length: numbe
   });
 }
 
-async function refsHash(refs: ChunkRef[], textOf: (id: string) => string): Promise<string> {
+export async function refsHash(refs: ChunkRef[], textOf: (id: string) => string): Promise<string> {
   return sha256(refs.map((r) => textOf(r.messageId).slice(r.start, r.end)).join(""));
 }
 

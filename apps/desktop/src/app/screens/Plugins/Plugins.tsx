@@ -14,15 +14,17 @@ export function Plugins() {
   const plugins = useQuery({ queryKey: qk.plugins, queryFn: () => core.listPlugins() });
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={ref} tabIndex={-1}>
-          {ru["nav.plugins"]}
-        </h1>
-        {/* Demo-only until real plugin installation (S2-6). */}
-        {simulator !== null && <InstallFromFolder />}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-[460px] space-y-2">
+          <h1 ref={ref} tabIndex={-1}>
+            {ru["nav.plugins"]}
+          </h1>
+          <p className="text-[15px] text-muted-foreground">{ru["plugins.trust"]}</p>
+        </div>
+        <InstallFromFolder demo={simulator !== null} />
       </div>
       <ScreenState query={plugins}>
-        <ul className="space-y-3">{plugins.data?.map((p) => <PluginItem key={p.id} plugin={p} />)}</ul>
+        <ul>{plugins.data?.map((p) => <PluginItem key={p.id} plugin={p} />)}</ul>
       </ScreenState>
     </section>
   );

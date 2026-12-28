@@ -2,10 +2,10 @@ import type { DiscoveredSession } from "@second-brain/plugin-sdk";
 import { describe, expect, test } from "vitest";
 import { createMemoryRepository } from "../memory-repository";
 import type { Repository } from "../repository";
-import type { ProjectRow, SourceRow } from "../rows";
+import type { JobRow, ProjectRow, SourceRow } from "../rows";
 import { createFakeConnector, fakeContext } from "../testing";
 import { discoverSource } from "./discover";
-import { DEFAULT_SYNC_INTERVAL_MS, enqueueImports, nextSyncAt } from "./schedule";
+import { DEFAULT_SYNC_INTERVAL_MS, enqueueImports, newJob, nextSyncAt, staleFinishedImports } from "./schedule";
 
 const NOW = new Date("2026-11-11T10:00:00.000Z");
 const SOURCE: SourceRow = { id: "src-1", pluginId: "fake", name: "Fake", root: "/fake", parserVersion: "fake-1", diagnostic: null, lastSuccessAt: null };
@@ -60,8 +60,9 @@ describe("enqueueImports", () => {
     await repo.write(async (tx) => {
       for (const j of await tx.all("jobs")) await tx.put("jobs", { ...j, state: "succeeded" });
     });
+    // Nothing was imported, so the finished job does not count as current: the new one replaces it.
     expect(await enqueueImports(repo, NOW)).toBe(1);
-    expect((await repo.dump()).jobs).toHaveLength(2);
+    expect((await repo.dump()).jobs).toHaveLength(1);
   });
 
   test("extending the period enqueues older sessions", async () => {
@@ -81,6 +82,29 @@ describe("enqueueImports", () => {
       for (const s of await tx.all("sessions")) await tx.put("sessions", { ...s, missingAt: NOW.toISOString() });
     });
     expect(await enqueueImports(repo, NOW)).toBe(0);
+  });
+
+  test("restored sources with no remapped root are not enqueued", async () => {
+    const repo = await setup([found("s1", null)]);
+    await select(repo);
+    await repo.write((tx) => tx.put("sources", { ...SOURCE, root: "" }));
+    expect(await enqueueImports(repo, NOW)).toBe(0);
+  });
+});
+
+describe("staleFinishedImports", () => {
+  const job = (id: string, key: string, state: JobRow["state"], createdAt: string): JobRow =>
+    ({ ...newJob("import", key, {}, "p1", createdAt), id, state });
+
+  test("keeps the newest finished job per session, and none while the session has an open one", () => {
+    const stale = staleFinishedImports([
+      job("a-old", "import:a", "succeeded", "2026-11-10T00:00:00.000Z"),
+      job("a-new", "import:a", "succeeded", "2026-11-11T00:00:00.000Z"),
+      job("b-open", "import:b", "queued", "2026-11-09T00:00:00.000Z"),
+      job("b-done", "import:b", "succeeded", "2026-11-10T00:00:00.000Z"),
+      job("c-only", "import:c", "cancelled", "2026-11-10T00:00:00.000Z"),
+    ]);
+    expect(stale.sort()).toEqual(["a-old", "b-done"]);
   });
 });
 

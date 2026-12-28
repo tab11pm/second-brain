@@ -10,6 +10,7 @@ import { qk } from "../../queries";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
+import { SettingRow } from "../Settings/SettingRow";
 import { ProviderForm } from "./ProviderForm";
 
 const USAGE_MS = 5000;
@@ -17,16 +18,36 @@ const USAGE_MS = 5000;
 export function Model() {
   const ref = useRouteFocus();
   const core = useCore();
+  const simulator = useSimulator();
   const settings = useQuery({ queryKey: qk.provider, queryFn: () => core.getProviderSettings() });
   const usage = useQuery({ queryKey: qk.usage, queryFn: () => core.getUsage(), refetchInterval: USAGE_MS });
+  const check = useMutation({ meta: { sound: 'done' }, mutationFn: () => core.testProvider() });
+  const keyRejected = check.data?.ok === false && check.data.error.code === "auth_failed";
   return (
-    <section className="space-y-8">
-      <h1 ref={ref} tabIndex={-1}>
-        {ru["nav.model"]}
-      </h1>
-      {settings.data && <ProviderStatus settings={settings.data} />}
-      <ProviderForm />
-      <ConnectionCheck />
+    <section className="space-y-6">
+      <div className="space-y-2">
+        <h1 ref={ref} tabIndex={-1}>
+          {ru["nav.model"]}
+        </h1>
+        <p className="text-[15px] text-muted-foreground">{ru["model.lead"]}</p>
+      </div>
+      {settings.data && <ProviderStatus settings={settings.data} keyRejected={keyRejected} />}
+      <SettingRow label={ru["model.check.label"]}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" disabled={check.isPending} loading={check.isPending} onClick={() => check.mutate()}>
+            {ru["model.check"]}
+          </Button>
+          {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
+        </div>
+        {check.isError && <p role="alert">{errorText(check.error)}</p>}
+        {check.data &&
+          (check.data.ok ? (
+            <p role="status">{ru["model.check.ok"]}</p>
+          ) : (
+            <p role="alert">{errorText(new SbError(check.data.error))}</p>
+          ))}
+      </SettingRow>
+      <ProviderForm onSaved={() => check.reset()} />
       <ScreenState query={usage}>
         {usage.data && <UsageView usage={usage.data} tokenLimit={settings.data?.tokenLimit ?? null} />}
       </ScreenState>
@@ -34,39 +55,21 @@ export function Model() {
   );
 }
 
-function ProviderStatus({ settings }: { settings: ProviderSettingsDto }) {
+// The former provider card as one line: the same plugin and state values, the state in words.
+function ProviderStatus({ settings, keyRejected }: { settings: ProviderSettingsDto; keyRejected: boolean }) {
+  const state = keyRejected
+    ? ru["model.state.keyRejected"]!
+    : settings.configured
+      ? ru["model.configured"]!
+      : ru["model.unconfigured"]!;
+  // With one provider the id stays as it always was; with a choice on screen the name tells them apart.
+  const plugin =
+    settings.providers.length > 1 ? (settings.providers.find((p) => p.id === settings.pluginId)?.name ?? settings.pluginId) : settings.pluginId;
   return (
-    <DetailsCard
-      {...detailsText}
-      title={ru["model.provider.title"]!}
-      rows={[
-        { label: ru["model.plugin"]!, value: settings.pluginId || ru["model.plugin.none"]! },
-        { label: ru["model.state"]!, value: settings.configured ? ru["model.configured"]! : ru["model.unconfigured"]! },
-      ]}
-    />
-  );
-}
-
-function ConnectionCheck() {
-  const core = useCore();
-  const simulator = useSimulator();
-  const check = useMutation({ mutationFn: () => core.testProvider() });
-  return (
-    <section className="space-y-2 rounded-md border bg-card p-4">
-      <div className="flex items-center gap-2">
-        <Button variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
-          {ru["model.check"]}
-        </Button>
-        {simulator !== null && <Badge>{ru["provider.demoBadge"]}</Badge>}
-      </div>
-      {check.isError && <p role="alert">{errorText(check.error)}</p>}
-      {check.data &&
-        (check.data.ok ? (
-          <p role="status">{ru["model.check.ok"]}</p>
-        ) : (
-          <p role="alert">{errorText(new SbError(check.data.error))}</p>
-        ))}
-    </section>
+    <p className="text-sm">
+      {ru["model.state"]}: <span className="font-semibold">{state}</span> · {ru["model.plugin"]}:{" "}
+      {plugin || ru["model.plugin.none"]}
+    </p>
   );
 }
 

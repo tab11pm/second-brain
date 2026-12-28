@@ -37,14 +37,10 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
     }
     const settings = await tx.get("settings", "provider");
     const tariff = (settings?.value as { tariff?: Tariff | null } | null | undefined)?.tariff ?? null;
-    const atoms: AtomRow[] = [];
-    for (const card of (await tx.all("cards", { projectId: session.projectId })).filter((c) => c.chunkId !== chunk.id)) {
-      atoms.push(...(await tx.all("atoms", { cardId: card.id })));
-    }
-    return { chunk, session, projectName: project.displayName, msgs, tariff, atoms };
+    return { chunk, session, projectName: project.displayName, msgs, tariff };
   });
   if (!input) return;
-  const { chunk, session, projectName, msgs, tariff, atoms } = input;
+  const { chunk, session, projectName, msgs, tariff } = input;
 
   const result = await deps.provider.generate(
     deps.ctx,
@@ -62,7 +58,7 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
           id: crypto.randomUUID(),
           jobId: job.id,
           providerId: deps.ctx.pluginId,
-          model: deps.config.model,
+          model: deps.config.model || deps.ctx.pluginId,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
           cost: tariff
@@ -90,10 +86,20 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
     throw e;
   }
 
+  // The project's other atoms are read only when an answer supersedes something: reading them per card is O(cards) per job.
   const priorAtomIds = new Map<string, string>();
-  for (const a of atoms) {
-    const key = normalizeText(a.text);
-    if (!priorAtomIds.has(key)) priorAtomIds.set(key, a.id);
+  if (output.cards.some((card) => card.atoms.some((atom) => atom.supersedes !== undefined))) {
+    const atoms = await deps.repo.read(async (tx) => {
+      const out: AtomRow[] = [];
+      for (const card of (await tx.all("cards", { projectId: session.projectId })).filter((c) => c.chunkId !== chunk.id)) {
+        out.push(...(await tx.all("atoms", { cardId: card.id })));
+      }
+      return out;
+    });
+    for (const a of atoms) {
+      const key = normalizeText(a.text);
+      if (!priorAtomIds.has(key)) priorAtomIds.set(key, a.id);
+    }
   }
 
   const cards: CardRow[] = [];
@@ -114,7 +120,7 @@ export async function processCardJob(deps: CardDeps, job: JobRow, signal: AbortS
       schemaVersion: 1,
       processorVersion: PROCESSOR_VERSION,
       promptVersion: PROMPT_VERSION,
-      modelId: deps.config.model,
+      modelId: deps.config.model || deps.ctx.pluginId,
       inputHash: chunk.inputHash,
       createdAt: at,
     });

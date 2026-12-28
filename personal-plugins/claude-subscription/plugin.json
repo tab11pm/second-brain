@@ -1,0 +1,11 @@
+{
+  "id": "claude-subscription",
+  "name": "Claude (подписка, личный плагин)",
+  "version": "0.1.0",
+  "apiVersionRange": "^1.2.0",
+  "description": "Карточки создаёт установленный Claude Code CLI со входом по подписке. Личный плагин: не входит в приложение.",
+  "author": "Личный плагин",
+  "license": "UNLICENSED",
+  "capabilities": ["llm-provider"],
+  "entries": { "backend": "backend.js" }
+}

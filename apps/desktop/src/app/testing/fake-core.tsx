@@ -7,11 +7,15 @@ import type { SbBridge } from "@second-brain/core-host/bridge";
 import type { DemoFlags, Simulator } from "../../demo/simulator";
 import { CoreProvider, type AppBoot, type McpBoot } from "../core-context";
 import { createQueryClient } from "../queries";
+import { silentPlayer, type SoundPlayer } from "../sounds/player";
+import { createSoundScheduler } from "../sounds/scheduler";
+import { SoundsProvider } from "../sounds/context";
 
 const STATUS: CoreStatus = {
   paused: false,
   providerConfigured: false,
   jobCounts: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 },
+  jobCountsByType: { import: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 }, card: { queued: 0, running: 0, succeeded: 0, retry_wait: 0, failed: 0, cancelled: 0 } },
   blockedCount: 0,
   lastImportAt: null,
   lastErrors: [],
@@ -29,6 +33,15 @@ export function createFakeCore(overrides: Partial<CoreClient> = {}): CoreClient 
     listPlugins: async () => [],
     listInstallCandidates: async () => [],
     search: async () => ({ items: [], total: 0, cursor: null, hasMore: false }),
+    listRecentCards: async () => ({
+      items: [],
+      total: 0,
+      counts: { fact: 0, decision: 0, problem: 0, solution: 0, constraint: 0 },
+      cursor: null,
+      hasMore: false,
+    }),
+    listReplacements: async () => [],
+    listModels: async () => ({ ok: true, models: [] }),
     subscribe: () => () => {},
   };
   return { ...defaults, ...overrides } as CoreClient;
@@ -72,6 +85,9 @@ export interface AppOptions {
   onboarded?: boolean;
   mcp?: Partial<McpBoot> | null;
   shell?: SbBridge | null;
+  notices?: string[];
+  // Records the voices the screens play; silent when left out.
+  sounds?: SoundPlayer;
 }
 
 // Renders `ui` inside the same providers the app uses, at `route`, with a fake core.
@@ -87,12 +103,17 @@ export function renderWithApp(ui: ReactNode, o: AppOptions = {}) {
         ? null
         : { tools: [], config: "", call: async () => Promise.reject(new Error("not faked")), ...o.mcp },
     shell: o.shell ?? null,
+    notices: o.notices,
   };
+  // The screens get the same scheduler the app has: voices play after the tap window.
+  const sounds = createSoundScheduler(o.sounds ?? silentPlayer);
   return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <CoreProvider boot={boot}>
-        <MemoryRouter initialEntries={[o.route ?? "/status"]}>{ui}</MemoryRouter>
-      </CoreProvider>
-    </QueryClientProvider>,
+    <SoundsProvider player={sounds}>
+      <QueryClientProvider client={createQueryClient(sounds)}>
+        <CoreProvider boot={boot}>
+          <MemoryRouter initialEntries={[o.route ?? "/status"]}>{ui}</MemoryRouter>
+        </CoreProvider>
+      </QueryClientProvider>
+    </SoundsProvider>,
   );
 }

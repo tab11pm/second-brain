@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { CoreClient } from "./api";
 import type { PluginContext } from "./context";
 import type { PluginManifest } from "./manifest";
@@ -9,6 +9,9 @@ export interface DiscoveredSession {
   title: string | null;
   lastActivityAt: string | null;
   sizeBytes: number;
+  modifiedAt?: string;
+  // Changes when the source may have changed (size and mtime of the file). Without it the core uses size and last activity.
+  stamp?: string;
   locator: string;
 }
 
@@ -22,7 +25,7 @@ export interface SourceMessage {
 }
 
 export interface SourceIssue {
-  kind: "unknown_format" | "incomplete_record" | "access_denied" | "truncated";
+  kind: "unknown_format" | "incomplete_record" | "oversized_record" | "access_denied" | "truncated";
   locator: string;
   detail: string;
 }
@@ -56,9 +59,10 @@ export interface ConnectorCapability {
 export interface ProviderConfig {
   baseUrl: string;
   model: string;
-  apiKey: string;
+  apiKey: string; // "" when the provider's auth is "none"
   timeoutMs: number;
   maxInputChars: number;
+  executablePath?: string; // set only by providers that run a local program
 }
 
 export interface GenerateResult {
@@ -66,8 +70,18 @@ export interface GenerateResult {
   usage: { inputTokens: number; outputTokens: number } | null;
 }
 
+export interface ModelOption {
+  id: string;
+  name: string;
+}
+
 export interface LlmProviderCapability {
+  auth?: "api-key" | "none"; // "api-key" by default; "none" providers need no key, URL or model
+  defaults?: { timeoutMs: number; maxInputChars: number }; // used for a provider's first saved settings
+  executable?: string; // base name of the local program this provider runs, e.g. "codex"; a path must name it
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
+  // Optional: a provider without it offers no model list. Called with unsaved form values, never stores anything.
+  listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;
   generate(
     ctx: PluginContext,
     cfg: ProviderConfig,
@@ -79,12 +93,15 @@ export interface LlmProviderCapability {
 export interface UiPageProps {
   core: CoreClient;
   pluginId: string;
+  open(target: { record: string } | { screen: "search" | "projects" | "status" | "model" }): void;
+  heading: ReactNode; // the page's h1 that takes route focus; a plugin with layout "panes" places it
 }
 
 // The route is always /p/<pluginId>.
 export interface UiPageCapability {
   navLabel: string;
   Component: ComponentType<UiPageProps>;
+  layout?: "page" | "panes"; // "page" by default: the app draws the h1 and the panel
 }
 
 export interface PluginModule {

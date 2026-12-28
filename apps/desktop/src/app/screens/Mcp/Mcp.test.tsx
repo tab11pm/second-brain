@@ -60,4 +60,32 @@ describe("mcp screen", () => {
     expect(screen.getByText("core_unavailable")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("search", {}, true);
   });
+
+  it("the note says the app changes nothing itself and claims no client versions", () => {
+    renderMcp(vi.fn(async () => RESULT));
+    expect(
+      screen.getByText("Приложение не меняет настройки агента само. Скопируйте этот блок и вставьте его в конфигурацию MCP вашего агента."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Stage 2|не проверены|проверка запланирована/)).toBeNull();
+  });
+
+  it("copy writes the config and says so", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderMcp(vi.fn(async () => RESULT));
+    fireEvent.click(screen.getByRole("button", { name: "Скопировать" }));
+    expect(await screen.findByText("Скопировано")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith("{}");
+  });
+
+  it("a refused copy selects the config text, so Ctrl+C works at once, and says so", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn(async () => Promise.reject(new Error("denied"))) },
+      configurable: true,
+    });
+    renderMcp(vi.fn(async () => RESULT));
+    fireEvent.click(screen.getByRole("button", { name: "Скопировать" }));
+    expect(await screen.findByText("Не удалось скопировать — текст выделен: нажмите Ctrl+C")).toBeTruthy();
+    expect(window.getSelection()?.toString()).toBe("{}");
+  });
 });

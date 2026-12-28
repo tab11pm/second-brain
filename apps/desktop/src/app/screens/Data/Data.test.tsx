@@ -86,6 +86,6 @@ describe("data screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Сбросить" }));
     await waitFor(() => expect(resetDemo).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole("heading", { level: 1, name: "Первый запуск" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Какие проекты запомнить?" })).toBeTruthy();
   });
 });

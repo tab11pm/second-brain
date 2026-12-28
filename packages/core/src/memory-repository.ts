@@ -19,15 +19,17 @@ function toTables(data: Partial<Dump>): Tables {
 }
 
 function readTx(tables: Tables): ReadTx {
+  const matching = <S extends StoreName>(s: S, where: Partial<Stores[S]>) =>
+    [...tables[s].values()].filter((row) => Object.entries(where).every(([k, v]) => row[k as keyof typeof row] === v));
   return {
     async get(s, id) {
       return structuredClone(tables[s].get(id));
     },
     async all(s, where = {}) {
-      const rows = [...tables[s].values()].filter((row) =>
-        Object.entries(where).every(([k, v]) => row[k as keyof typeof row] === v),
-      );
-      return structuredClone(rows);
+      return structuredClone(matching(s, where));
+    },
+    async count(s, where = {}) {
+      return matching(s, where).length;
     },
   };
 }

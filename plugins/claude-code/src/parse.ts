@@ -41,7 +41,13 @@ function contentText(content: unknown): string | null {
   if (!Array.isArray(content)) return null;
   const texts: string[] = [];
   for (const part of content) {
-    if (isRecord(part) && part.type === "text" && typeof part.text === "string") texts.push(part.text);
+    if (!isRecord(part)) continue;
+    if (part.type === "text" && typeof part.text === "string") texts.push(part.text);
+    else if (part.type === "tool_use") texts.push(typeof part.input === "undefined" ? String(part.name ?? "tool") : JSON.stringify(part.input));
+    else if (part.type === "tool_result") {
+      const result = Array.isArray(part.content) ? contentText(part.content) : part.content;
+      texts.push(typeof result === "string" ? result : JSON.stringify(result ?? ""));
+    }
   }
   return texts.join("\n");
 }
@@ -51,16 +57,32 @@ export function parseClaudeLine(line: string, order: number): LineResult {
   const obj = parseJson(line);
   if (obj === undefined) return { kind: "invalid_json" };
   if (!isRecord(obj) || (obj.type !== "user" && obj.type !== "assistant")) return { kind: "skip" };
-  const text = isRecord(obj.message) ? contentText(obj.message.content) : null;
+  if (obj.isSidechain === true || obj.isMeta === true || obj.isCompactSummary === true) return { kind: "skip" };
+  const content = isRecord(obj.message) ? obj.message.content : null;
+  const text = contentText(content);
   if (typeof obj.uuid !== "string" || text === null) return { kind: "incomplete" };
+  let role: SourceMessage["role"] = obj.type;
+  let toolName: string | undefined;
+  if (Array.isArray(content)) {
+    const blocks = content.filter(isRecord);
+    const tool = blocks.find((part) => part.type === "tool_use");
+    const result = blocks.find((part) => part.type === "tool_result");
+    if (tool || result) {
+      role = "tool";
+      const selected = tool ?? result!;
+      toolName = typeof selected.name === "string" ? selected.name : undefined;
+    }
+  }
+  if (!text.trim()) return { kind: "skip" };
   return {
     kind: "message",
     message: {
       externalId: obj.uuid,
-      role: obj.type,
+      role,
       order,
       text,
       eventAt: typeof obj.timestamp === "string" ? obj.timestamp : null,
+      ...(toolName ? { toolName } : {}),
     },
   };
 }

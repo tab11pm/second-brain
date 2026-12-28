@@ -28,5 +28,16 @@ export class SbError extends Error {
 // Unknown errors never leak their message to the UI or plugins.
 export function toSerializedError(e: unknown): SerializedError {
   if (e instanceof SbError) return e.toJSON();
+  if (e instanceof Error && e.name === "SbError") {
+    const code = Object.getOwnPropertyDescriptor(e, "code")?.value;
+    const retryable = Object.getOwnPropertyDescriptor(e, "retryable")?.value;
+    const message = Object.getOwnPropertyDescriptor(e, "message")?.value;
+    const details = Object.getOwnPropertyDescriptor(e, "details")?.value;
+    if (typeof code === "string" && /^[a-zA-Z0-9_.-]+$/.test(code) && typeof message === "string" && typeof retryable === "boolean") {
+      const out: SerializedError = { code, message, retryable };
+      if (typeof details === "object" && details !== null && !Array.isArray(details)) out.details = details as Record<string, unknown>;
+      return out;
+    }
+  }
   return { code: "internal", message: "Внутренняя ошибка", retryable: false };
 }

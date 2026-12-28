@@ -42,6 +42,8 @@ const CALLS: [CoreMethod, unknown[]][] = [
   ["cancelRunning", []],
   ["retryFailed", []],
   ["search", [{ text: "тест", limit: 5 }]],
+  ["listRecentCards", [{ limit: 5 }]],
+  ["listReplacements", []],
   ["getRecord", ["missing"]],
   ["getSourceExcerpt", ["missing", { before: 1, after: 1 }]],
   ["confirmSupersedes", ["missing"]],
@@ -49,6 +51,7 @@ const CALLS: [CoreMethod, unknown[]][] = [
   ["getProviderSettings", []],
   ["saveProviderSettings", [SETTINGS_INPUT]],
   ["testProvider", []],
+  ["listModels", [{ pluginId: "missing", baseUrl: "" }]],
   ["getUsage", []],
   ["listPlugins", []],
   ["listInstallCandidates", []],
@@ -120,6 +123,8 @@ describe("schemas", () => {
     expect(coreClientSchemas.saveProviderSettings.safeParse([valid]).success).toBe(true);
     expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, extra: 1 }]).success).toBe(false);
     expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, tokenLimit: "1" }]).success).toBe(false);
+    expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, pluginId: "llm.local", executablePath: "/usr/bin/codex" }]).success).toBe(true);
+    expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, parallelRequests: 5 }]).success).toBe(true);
 
     const selection = { selected: true, importFrom: null, exclusions: [] };
     expect(coreClientSchemas.updateProjectSelection.safeParse(["p1", selection]).success).toBe(true);
@@ -133,5 +138,27 @@ describe("schemas", () => {
     expect(coreClientSchemas.listJobs.safeParse([]).success).toBe(true);
     expect(coreClientSchemas.getSourceExcerpt.safeParse(["m1"]).success).toBe(true);
     expect(coreClientSchemas.getStatus.safeParse([1]).success).toBe(false);
+  });
+
+  test("listModels takes the unsaved form values and rejects extra keys", () => {
+    const ok = (q: unknown) => coreClientSchemas.listModels.safeParse([q]).success;
+    expect(ok({ pluginId: "codex-provider", baseUrl: "" })).toBe(true);
+    expect(ok({ pluginId: "openai-compatible", baseUrl: "https://llm.example", apiKey: "sk-x", executablePath: "" })).toBe(true);
+    expect(ok({ baseUrl: "https://llm.example" })).toBe(false);
+    expect(ok({ pluginId: "p", baseUrl: "", extra: 1 })).toBe(false);
+  });
+
+  test("listRecentCards validates limit, since, types and cursor", () => {
+    const ok = (q: unknown) => coreClientSchemas.listRecentCards.safeParse([q]).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ limit: 1, since: "2026-09-27T00:00:00.000Z", types: ["decision"], cursor: "abc" })).toBe(true);
+    expect(ok({ limit: 0 })).toBe(false);
+    expect(ok({ limit: 51 })).toBe(false);
+    expect(ok({ limit: 2.5 })).toBe(false);
+    expect(ok({ since: "yesterday" })).toBe(false);
+    expect(ok({ types: ["note"] })).toBe(false);
+    expect(ok({ cursor: "x".repeat(513) })).toBe(false);
+    expect(ok({ extra: 1 })).toBe(false);
+    expect(coreClientSchemas.listReplacements.safeParse([]).success).toBe(true);
   });
 });

@@ -95,6 +95,15 @@ export default tseslint.config(
     },
   },
   {
+    files: ["personal-plugins/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": restrict(
+        [...CORE, ...DESKTOP, ...OTHER_PLUGINS],
+        "personal plugins may import only plugin-sdk and ui; reuse a plugin's code by its relative path",
+      ),
+    },
+  },
+  {
     files: ["apps/desktop/src/app/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [

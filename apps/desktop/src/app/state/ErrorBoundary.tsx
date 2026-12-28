@@ -6,6 +6,8 @@ interface Props {
   children: ReactNode;
   // Extra way out of the failed page, e.g. a link to the plugins screen.
   action?: ReactNode;
+  // The fallback sits on a reading panel when the page has no panel of its own around it.
+  surface?: boolean;
 }
 
 interface State {
@@ -27,7 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    return (
+    const alert = (
       <Alert variant="destructive" className="max-w-xl">
         <AlertTitle>{ru["boundary.title"]}</AlertTitle>
         <AlertDescription>
@@ -39,5 +41,7 @@ export class ErrorBoundary extends Component<Props, State> {
         </AlertDescription>
       </Alert>
     );
+    if (!this.props.surface) return alert;
+    return <div className="panel-read rounded-[18px] p-6">{alert}</div>;
   }
 }

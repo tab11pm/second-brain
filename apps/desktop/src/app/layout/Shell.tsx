@@ -1,54 +1,60 @@
-import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { Button, Toaster, cn } from "@second-brain/ui";
+import { Toaster, cn } from "@second-brain/ui";
 import { ErrorBoundary } from "../state/ErrorBoundary";
+import { useNotices, useUiPlugins } from "../core-context";
 import { ru } from "../i18n/ru";
 import { DemoPanel } from "./DemoPanel";
+import { HostStopped } from "./HostStopped";
 import { Nav } from "./Nav";
-import { StatusBar } from "./StatusBar";
+import { TitleBar } from "./TitleBar";
 
 export function Shell() {
-  const [collapsed, setCollapsed] = useState(false);
   const { pathname } = useLocation();
+  const notices = useNotices();
+  const uiPlugins = useUiPlugins();
+  // First run has no menu and no search: the wizard is the whole window.
+  const welcome = pathname === "/welcome";
+  // Plugin pages are third-party UI, so they sit on one reading surface. Our screens lay out themselves.
+  const pluginPage = pathname.startsWith("/p/");
+  // layout "panes": the plugin lays out its own panels on the same free canvas as our screens.
+  const pluginId = pluginPage ? pathname.slice("/p/".length).split("/")[0] : undefined;
+  const panes = uiPlugins.find((m) => m.manifest.id === pluginId)?.uiPage?.layout === "panes";
+  const reading = pluginPage && !panes;
+  // The document never scrolls: each screen scrolls inside its own panel. clip, not hidden: a hidden root can still be scrolled by focus.
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="relative flex h-dvh flex-col overflow-clip">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
       >
-        {ru["shell.skip"]}
+        {ru["shell.skip"]!}
       </a>
+      <TitleBar search={!welcome} />
+      <HostStopped />
+      {notices.length > 0 && (
+        <div role="alert" className="mx-2.5 mt-1 shrink-0 rounded-xl border border-destructive/40 bg-card px-4 py-2 text-sm">
+          {notices.join(" ")}
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
-        <aside className={cn("flex shrink-0 flex-col gap-3 overflow-y-auto border-r p-3", collapsed ? "w-16" : "w-60")}>
-          <header className="flex items-center justify-between gap-2">
-            {!collapsed && <p className="font-semibold">{ru["shell.app"]}</p>}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-expanded={!collapsed}
-              aria-controls="main-nav"
-              title={collapsed ? ru["shell.menu.expand"] : ru["shell.menu.collapse"]}
-              onClick={() => setCollapsed((c) => !c)}
-            >
-              {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-              <span className="sr-only">{collapsed ? ru["shell.menu.expand"] : ru["shell.menu.collapse"]}</span>
-            </Button>
-          </header>
-          <Nav collapsed={collapsed} />
-        </aside>
+        {!welcome && <Nav />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[16px_16px] p-6">
+          <main id="main" tabIndex={-1} className={cn("relative flex min-h-0 flex-1 flex-col overflow-auto", !welcome && "px-2.5 pt-1 pb-2.5")}>
             {/* Keyed by pathname: a render error on one screen does not stick to the next. */}
-            <ErrorBoundary key={pathname}>
-              <Outlet />
+            <ErrorBoundary key={pathname} surface={panes}>
+              {reading ? (
+                <div className="panel-read flex min-h-0 flex-1 flex-col overflow-auto rounded-[18px] p-6">
+                  <Outlet />
+                </div>
+              ) : (
+                <Outlet />
+              )}
             </ErrorBoundary>
           </main>
           <DemoPanel />
-          <StatusBar />
         </div>
-        <Toaster />
       </div>
+      <Toaster />
     </div>
   );
 }

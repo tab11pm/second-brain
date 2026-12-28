@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { appHeaders, CSP, resolveAppPath } from "./app-protocol";
+import { appHeaders, appResponseHeaders, CSP, resolveAppPath, resolvePluginPath } from "./app-protocol";
 
 let root: string;
 beforeEach(() => {
@@ -57,15 +58,44 @@ describe("appHeaders", () => {
     ["a.css", "text/css; charset=utf-8"],
     ["a.woff2", "font/woff2"],
     ["a.svg", "image/svg+xml"],
+    ["ui_tap.wav", "audio/wav"],
   ])("Content-Type for %s", (file, type) => {
     expect(appHeaders(join(root, file))["Content-Type"]).toBe(type);
   });
 
   test("the CSP is the design policy; styles are admitted by hash only", () => {
     const styleSrc = (/style-src ([^;]*);/.exec(CSP)?.[1] ?? "").trim();
-    expect(styleSrc).toMatch(/^'self'( 'sha256-[^']+'){5}$/);
+    expect(styleSrc).toMatch(/^'self' sb-plugin: 'unsafe-hashes'( 'sha256-[^']+'){6}$/);
+    expect(styleSrc).toContain("'sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo='");
     expect(CSP).not.toContain("unsafe-inline");
-    expect(CSP).toContain("script-src 'self'; style-src");
-    expect(CSP).toContain("img-src 'self'; font-src 'self'; connect-src 'none'");
+    expect(CSP).toContain("script-src 'self' sb-plugin:");
+    expect(CSP).toContain("img-src 'self' sb-plugin:; font-src 'self' sb-plugin:; connect-src 'self' sb-plugin:");
+  });
+
+  test("authorizes only the exact inline import map by hash", () => {
+    const map = '{"imports":{"react":"/shared/react.js"}}';
+    const headers = appResponseHeaders(join(root, "index.html"), Buffer.from(`<script type="importmap">${map}</script>`));
+    const hash = createHash("sha256").update(map).digest("base64");
+    expect(headers["Content-Security-Policy"]).toContain(`'sha256-${hash}'`);
+    expect(headers["Content-Security-Policy"]).not.toContain("unsafe-inline");
+  });
+});
+
+describe("resolvePluginPath", () => {
+  test("resolves safe plugin files under the plugin id", () => {
+    expect(resolvePluginPath(join(root, "plugins"), "sb-plugin://good-plugin/index.js")).toBe(join(root, "plugins", "good-plugin", "index.js"));
+  });
+
+  test.each([
+    "sb-plugin://../index.js",
+    "sb-plugin://bad_id/index.js",
+    "sb-plugin://good-plugin/%2e%2e/secret.js",
+    "sb-plugin://good-plugin/a%2fb.js",
+    "sb-plugin://good-plugin/a%5cb.js",
+    "sb-plugin://good-plugin/%00.js",
+    "sb-plugin://good-plugin//index.js",
+    "sb-plugin://good-plugin/./index.js",
+  ])("rejects unsafe plugin URL %s", (url) => {
+    expect(resolvePluginPath(join(root, "plugins"), url)).toBeNull();
   });
 });

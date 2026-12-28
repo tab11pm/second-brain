@@ -12,7 +12,7 @@ export interface PluginManifest {
   author: string;
   license: string;
   capabilities: Capability[];
-  entries: { backend?: string; ui?: string };
+  entries: { backend?: string; ui?: string; uiStyles?: string };
   settingsSchema?: Record<string, unknown>;
   declaredAccess?: string[];
 }
@@ -28,7 +28,7 @@ export const manifestSchema: z.ZodType<PluginManifest> = z.object({
   capabilities: z
     .array(z.enum(["connector", "processor", "llm-provider", "exporter", "ui-page"]))
     .min(1),
-  entries: z.object({ backend: z.string().optional(), ui: z.string().optional() }),
+  entries: z.object({ backend: z.string().optional(), ui: z.string().optional(), uiStyles: z.string().optional() }),
   settingsSchema: z.record(z.string(), z.unknown()).optional(),
   declaredAccess: z.array(z.string()).optional(),
 });

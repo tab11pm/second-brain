@@ -12,11 +12,13 @@ import {
   AlertDialogTitle,
   Input,
   Label,
+  Spinner,
 } from "@second-brain/ui";
 import { useCore } from "../../core-context";
 import { downloadFile } from "../../download";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
+import { SettingRow } from "../Settings/SettingRow";
 
 // The core validates the file before it writes anything, so these two codes leave the data as it was.
 const UNCHANGED = new Set(["backup_invalid", "backup_schema_unsupported"]);
@@ -27,6 +29,7 @@ export function Restore() {
   const id = useId();
   const [picked, setPicked] = useState<File | null>(null);
   const restore = useMutation({
+    meta: { sound: 'done' },
     mutationFn: async (file: File) => core.restoreBackup(await file.text()),
     onSuccess: ({ safetyBackup }) => {
       downloadFile(safetyBackup);
@@ -44,53 +47,57 @@ export function Restore() {
   const unchanged = restore.error instanceof SbError && UNCHANGED.has(restore.error.code);
 
   return (
-    <section aria-labelledby="data-restore" className="space-y-3 rounded-md border bg-card p-4">
-      <h2 id="data-restore" className="font-semibold">
-        {ru["data.restore.title"]}
-      </h2>
-      <div className="space-y-1">
-        <Label htmlFor={id}>{ru["data.restore.pick"]}</Label>
-        <Input
-          id={id}
-          type="file"
-          accept="application/json,.json"
-          className="max-w-sm"
-          disabled={restore.isPending}
-          onChange={onPick}
-        />
-      </div>
-      <AlertDialog open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{ru["data.restore.confirm.title"]}</AlertDialogTitle>
-            <AlertDialogDescription>{ru["data.restore.confirm.body"]}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{ru["action.cancel"]}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (picked) restore.mutate(picked);
-              }}
-            >
-              {ru["data.restore.confirm.action"]}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {restore.isError && (
-        <div role="alert" className="space-y-1">
-          <p>{errorText(restore.error)}</p>
-          {unchanged && <p>{ru["data.restore.unchanged"]}</p>}
+    <section aria-labelledby="data-restore">
+      <SettingRow labelId="data-restore" label={ru["data.restore.title"]} hint={ru["data.restore.note"]}>
+        <div className="space-y-1">
+          <Label htmlFor={id}>{ru["data.restore.pick"]}</Label>
+          <Input
+            id={id}
+            type="file"
+            accept="application/json,.json"
+            disabled={restore.isPending}
+            onChange={onPick}
+          />
         </div>
-      )}
-      {restore.isSuccess && (
-        <div role="status" className="space-y-1">
-          <p>{ru["data.restore.done"]}</p>
-          {restore.data.missingPlugins.length > 0 && (
-            <p>{ru["data.restore.missing"]!.replace("{list}", restore.data.missingPlugins.join(", "))}</p>
-          )}
-        </div>
-      )}
+        <AlertDialog open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{ru["data.restore.confirm.title"]}</AlertDialogTitle>
+              <AlertDialogDescription>{ru["data.restore.confirm.body"]}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{ru["action.cancel"]}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  if (picked) restore.mutate(picked);
+                }}
+              >
+                {ru["data.restore.confirm.action"]}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {restore.isPending && (
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Spinner />
+            {ru["state.loading"]}
+          </p>
+        )}
+        {restore.isError && (
+          <div role="alert" className="space-y-1">
+            <p>{errorText(restore.error)}</p>
+            {unchanged && <p>{ru["data.restore.unchanged"]}</p>}
+          </div>
+        )}
+        {restore.isSuccess && (
+          <div role="status" className="space-y-1">
+            <p>{ru["data.restore.done"]}</p>
+            {restore.data.missingPlugins.length > 0 && (
+              <p>{ru["data.restore.missing"]!.replace("{list}", restore.data.missingPlugins.join(", "))}</p>
+            )}
+          </div>
+        )}
+      </SettingRow>
     </section>
   );
 }

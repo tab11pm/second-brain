@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Слияние ступеней</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:radial-gradient(560px 300px at 82% -40px,rgba(104,92,230,.32),transparent) no-repeat,#0f1324;color:#f5f6ff;font:16px/1.6 "Golos Text","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:34px;line-height:1.2;margin:0 0 12px;text-wrap:balance}
+h2{font-size:22px;margin:52px 0 10px}
+p,li{max-width:68ch}
+li{margin:8px 0}
+a{color:#bdb6ff}
+img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #3b4475}
+figure{margin:20px 0}figcaption,.sub{color:#bcc2d7;font-size:14px;margin-top:8px}
+svg{display:block;width:100%;height:auto;margin:20px 0}
+svg text{fill:#f5f6ff;font:14px "Golos Text","Segoe UI",system-ui,sans-serif}
+svg .s{fill:#bcc2d7;font-size:12px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.check{background:#1e233d;border-radius:12px;padding:8px 24px 16px;margin-top:52px}
+.check h2{margin-top:16px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #3b4475;vertical-align:top}th{color:#bcc2d7;font-weight:600}h3{font-size:16px;margin:26px 0 8px}.v{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;color:#f5f6ff;background:#272d50;border:1px solid #454d78;border-radius:11px;padding:8px 14px;cursor:pointer}
+button:hover{background:#303968}button:focus-visible{outline:2px solid #c4d6ff;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Слияние ступеней</h1>
+<p class="sub">Экран «Обработка». Образец: <a href="https://recent.design/i/lrtfzrm-liquid-stepper-interaction">Liquid Stepper Interaction</a>.</p>
+<figure><img src="merge.webp" alt="Три состояния ступеней"><figcaption>Сверху вниз: курсора нет; курсор сверху у стыка; курсор снизу. Снято в демо, числа маленькие.</figcaption></figure>
+<h2>Что было не так</h2>
+<p>Как трубочка между двумя бутылками: ступени стояли отдельно, а между ними лежала маленькая бледная перемычка. Цвет она получала, только когда этап готов ровно на 100%, а курсор не замечала вовсе.</p>
+<h2>Как теперь</h2>
+<p>Как две капли воды на стекле. Пока они далеко, это две капли. Стоит им сблизиться, и они становятся одной, с тонкой талией посередине.</p>
+<svg viewBox="0 0 700 130" role="img" aria-label="Без курсора капли отдельно, под курсором соединяются"><rect x="40" y="30" width="110" height="56" rx="28" fill="#365aa8"/><rect x="162" y="30" width="110" height="56" rx="28" fill="#272d50" stroke="#454d78"/><rect x="400" y="30" width="110" height="56" rx="28" fill="#365aa8"/><rect x="522" y="30" width="110" height="56" rx="28" fill="#272d50" stroke="#454d78"/><path d="M486,31 C504,31 506,48 516,48 C526,48 528,31 546,31 L546,85 C528,85 526,68 516,68 C506,68 504,85 486,85 Z" fill="url(#g400)"/><defs><linearGradient id="g400"><stop offset=".45" stop-color="#365aa8"/><stop offset="1" stop-color="#272d50"/></linearGradient></defs><text class="s" x="40" y="114">Курсора нет: две капли</text><text class="s" x="400" y="114">Курсор рядом: капли тянутся друг к другу</text></svg>
+<p>Полная ступень и следующая, в которой уже что-то есть, слиты всегда. Полная и пустая соединяются под курсором и расходятся, когда он уходит. Первые готовые карточки сначала соединят ступени, потом через талию пойдёт жидкость.</p>
+<section class="check">
+<h2>Проверьте эти решения</h2>
+<p>Их принял я, вы о них не просили.</p>
+<ol>
+<li><b>Свечения нет.</b> В образце цвета неоновые, здесь остались ваши спокойные.</li>
+<li><b>Края ступеней полностью круглые.</b> Раньше углы были мягче. Без этого талия выходит с изломом.</li>
+<li><b>«Почти полная» считается полной,</b> начиная с 97%. Иначе из-за двух непрочитанных сессий ступени стояли бы врозь.</li>
+<li><b>Пустая ступень в покое стоит отдельно,</b> как в образце.</li>
+</ol>
+</section>
+</main>
+</body>
+</html>

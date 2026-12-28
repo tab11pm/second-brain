@@ -32,6 +32,7 @@ function SourceRow({ source }: { source: SourceDto }) {
   const [path, setPath] = useState("");
   const { diagnostic } = source;
   const check = useMutation({
+    meta: { sound: 'done' },
     mutationFn: async () => {
       await core.setSourceRoot(source.id, path.trim());
       await discover(core);
@@ -68,6 +69,7 @@ function SourceRow({ source }: { source: SourceDto }) {
               <Button
                 variant="outline"
                 disabled={path.trim() === "" || check.isPending}
+                loading={check.isPending}
                 onClick={() => check.mutate()}
               >
                 {ru["source.manual.check"]}

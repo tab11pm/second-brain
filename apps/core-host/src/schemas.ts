@@ -22,17 +22,27 @@ const searchQuery = z.strictObject({
   cursor: z.string().optional(),
   limit: z.number().int().optional(),
 });
+const atomType = z.enum(["fact", "decision", "problem", "solution", "constraint"]);
+const recentQuery = z.strictObject({
+  since: z.iso.datetime().optional(),
+  types: z.array(atomType).optional(),
+  cursor: z.string().max(512).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+});
 const tariff = z.strictObject({
   inputPer1M: z.number(),
   outputPer1M: z.number(),
   currency: z.string(),
 });
 const providerSettingsInput = z.strictObject({
+  pluginId: z.string().optional(),
   baseUrl: z.string(),
   model: z.string(),
+  executablePath: z.string().optional(),
   apiKey: z.string().optional(),
   timeoutMs: z.number(),
   maxInputChars: z.number(),
+  parallelRequests: z.number().optional(),
   tokenLimit: z.number().nullable(),
   tariff: tariff.nullable(),
 });
@@ -55,6 +65,8 @@ export const coreClientSchemas: { [K in CoreMethod]: z.ZodType<Parameters<CoreCl
   cancelRunning: z.tuple([]),
   retryFailed: z.tuple([]),
   search: z.tuple([searchQuery]),
+  listRecentCards: z.tuple([recentQuery]),
+  listReplacements: z.tuple([]),
   getRecord: z.tuple([id]),
   getSourceExcerpt: z.tuple([id, z.strictObject({ before: z.number().optional(), after: z.number().optional() }).optional()]),
   confirmSupersedes: z.tuple([id]),
@@ -62,6 +74,9 @@ export const coreClientSchemas: { [K in CoreMethod]: z.ZodType<Parameters<CoreCl
   getProviderSettings: z.tuple([]),
   saveProviderSettings: z.tuple([providerSettingsInput]),
   testProvider: z.tuple([]),
+  listModels: z.tuple([
+    z.strictObject({ pluginId: id, baseUrl: z.string(), apiKey: z.string().optional(), executablePath: z.string().optional() }),
+  ]),
   getUsage: z.tuple([]),
   listPlugins: z.tuple([]),
   listInstallCandidates: z.tuple([]),

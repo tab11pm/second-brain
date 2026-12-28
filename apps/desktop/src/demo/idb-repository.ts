@@ -29,18 +29,23 @@ function createSchema(db: IDBPDatabase<unknown>): void {
 
 // Only IDB requests are awaited inside these, so the transaction stays active for the whole callback.
 function reads(tx: Tx<IDBTransactionMode>): ReadTx {
+  const all = async <S extends StoreName>(store: S, where: Partial<Stores[S]> = {}) => {
+    const os = tx.objectStore(store);
+    const entries = Object.entries(where);
+    const [only] = entries;
+    const useIndex =
+      entries.length === 1 && only !== undefined && typeof only[1] === "string" && os.indexNames.contains(only[0]);
+    const rows: Stores[S][] = useIndex ? await os.index(only[0]).getAll(only[1]) : await os.getAll();
+    return rows.filter((row) => entries.every(([k, v]) => row[k as keyof Stores[S]] === v));
+  };
   return {
     async get<S extends StoreName>(store: S, id: string) {
       return (await tx.objectStore(store).get(id)) as Stores[S] | undefined;
     },
-    async all<S extends StoreName>(store: S, where: Partial<Stores[S]> = {}) {
-      const os = tx.objectStore(store);
-      const entries = Object.entries(where);
-      const [only] = entries;
-      const useIndex =
-        entries.length === 1 && only !== undefined && typeof only[1] === "string" && os.indexNames.contains(only[0]);
-      const rows: Stores[S][] = useIndex ? await os.index(only[0]).getAll(only[1]) : await os.getAll();
-      return rows.filter((row) => entries.every(([k, v]) => row[k as keyof Stores[S]] === v));
+    all,
+    // shortcut: counts by reading the matching rows; the demo store is small enough.
+    async count<S extends StoreName>(store: S, where: Partial<Stores[S]> = {}) {
+      return (await all(store, where)).length;
     },
   };
 }

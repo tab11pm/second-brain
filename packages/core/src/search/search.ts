@@ -1,8 +1,8 @@
 import type { SearchHit, SearchPage, SearchQuery } from "@second-brain/plugin-sdk";
 import type { ReadTx } from "../repository";
-import type { AtomRow, ChunkRow, MessageRow } from "../rows";
+import type { AtomRow, CardRow, ChunkRow, MessageRow, SessionRow } from "../rows";
 import { ageInDays, combineScore } from "./rank";
-import { tokenize, tokenStream } from "./tokenize";
+import { foldSearchText, tokenize, tokenStream } from "./tokenize";
 
 type Kind = "card" | "message";
 type Actuality = NonNullable<SearchQuery["actuality"]>;
@@ -19,6 +19,8 @@ interface Doc {
   superseded: boolean;
   counts: Map<string, number>;
 }
+
+export type SearchDocument = Omit<Doc, "counts">;
 
 const SNIPPET_LEN = 200;
 const SNIPPET_LEAD = 60;
@@ -51,10 +53,101 @@ export async function searchRecords(tx: ReadTx, q: SearchQuery, now: Date): Prom
   const parsed = Number(q.cursor);
   const offset = Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 
-  const items = ranked.slice(offset, offset + limit).map(({ doc }) => toHit(doc, terms));
+  const items = ranked.slice(offset, offset + limit).map(({ doc }) => toSearchHit(doc, terms));
   const end = offset + items.length;
   const hasMore = end < ranked.length;
   return { items, total: ranked.length, cursor: hasMore ? String(end) : null, hasMore };
+}
+
+export async function buildSearchDocuments(tx: ReadTx): Promise<SearchDocument[]> {
+  return (await collectDocs(tx)).map((doc) => ({
+    kind: doc.kind,
+    id: doc.id,
+    projectId: doc.projectId,
+    sourceId: doc.sourceId,
+    title: doc.title,
+    text: doc.text,
+    eventAt: doc.eventAt,
+    aiGenerated: doc.aiGenerated,
+    superseded: doc.superseded,
+  }));
+}
+
+export async function buildSearchDocumentsFor(
+  tx: ReadTx,
+  target: { sessionIds?: string[]; messageIds?: string[]; cardIds?: string[] },
+): Promise<SearchDocument[]> {
+  const sessionIds = new Set(target.sessionIds ?? []);
+  const messageIds = new Set(target.messageIds ?? []);
+  const cardIds = new Set(target.cardIds ?? []);
+  const messages = new Map<string, MessageRow>();
+  const cards = new Map<string, CardRow>();
+  const sessions = new Map<string, SessionRow>();
+
+  for (const id of messageIds) {
+    const row = await tx.get("messages", id);
+    if (row) messages.set(id, row);
+  }
+  for (const id of cardIds) {
+    const row = await tx.get("cards", id);
+    if (row) cards.set(id, row);
+  }
+  for (const sessionId of sessionIds) {
+    for (const row of await tx.all("messages", { sessionId })) messages.set(row.id, row);
+    for (const row of await tx.all("cards", { sessionId })) cards.set(row.id, row);
+    const session = await tx.get("sessions", sessionId);
+    if (session) sessions.set(sessionId, session);
+  }
+  for (const row of messages.values()) {
+    if (!sessions.has(row.sessionId)) {
+      const session = await tx.get("sessions", row.sessionId);
+      if (session) sessions.set(row.sessionId, session);
+    }
+  }
+  for (const row of cards.values()) {
+    if (!sessions.has(row.sessionId)) {
+      const session = await tx.get("sessions", row.sessionId);
+      if (session) sessions.set(row.sessionId, session);
+    }
+  }
+
+  const atomsByCard = new Map<string, AtomRow[]>();
+  const candidateAtomIds = new Set<string>();
+  for (const cardId of cards.keys()) {
+    const atoms = await tx.all("atoms", { cardId });
+    atomsByCard.set(cardId, atoms);
+    for (const atom of atoms) candidateAtomIds.add(atom.id);
+  }
+  const replaced = new Set<string>();
+  for (const atomId of candidateAtomIds) {
+    if ((await tx.all("atoms", { supersedesAtomId: atomId })).some((atom) => atom.confirmationStatus !== null)) replaced.add(atomId);
+  }
+  const docs: Doc[] = [];
+  for (const row of messages.values()) {
+    const session = row.current ? sessions.get(row.sessionId) : undefined;
+    if (!session) continue;
+    docs.push(makeDoc({ kind: "message", id: row.id, projectId: session.projectId, sourceId: session.sourceId,
+      title: session.title ?? row.maskedText.slice(0, 80), text: row.maskedText, eventAt: row.eventAt,
+      aiGenerated: false, superseded: false }));
+  }
+  for (const row of cards.values()) {
+    const session = row.status === "ready" ? sessions.get(row.sessionId) : undefined;
+    if (!session) continue;
+    const atoms = atomsByCard.get(row.id) ?? [];
+    const chunk = await tx.get("chunks", row.chunkId);
+    const messageById = new Map<string, MessageRow>();
+    for (const ref of chunk?.refs ?? []) {
+      const message = await tx.get("messages", ref.messageId);
+      if (message) messageById.set(message.id, message);
+    }
+    docs.push(makeDoc({ kind: "card", id: row.id, projectId: row.projectId, sourceId: session.sourceId,
+      title: row.title, text: [row.title, row.summary, ...row.keywords, ...row.searchQuestions, ...atoms.map((atom) => atom.text)].join("\n"),
+      eventAt: cardEventAt(chunk?.refs ?? [], messageById), aiGenerated: true, superseded: isCardSuperseded(atoms, replaced) }));
+  }
+  return docs.map((doc) => ({
+    kind: doc.kind, id: doc.id, projectId: doc.projectId, sourceId: doc.sourceId, title: doc.title, text: doc.text,
+    eventAt: doc.eventAt, aiGenerated: doc.aiGenerated, superseded: doc.superseded,
+  }));
 }
 
 async function collectDocs(tx: ReadTx): Promise<Doc[]> {
@@ -163,15 +256,8 @@ function byEventDesc(a: string | null, b: string | null): number {
 }
 
 // Lowercases and folds ё→е one code point at a time, so indices into the original text stay valid.
-function fold(text: string): string {
-  return text.replace(/./gsu, (ch) => {
-    const low = ch.toLowerCase();
-    return low.length === ch.length ? low.replace("ё", "е") : ch;
-  });
-}
-
-function toHit(doc: Doc, terms: string[]): SearchHit {
-  const folded = fold(doc.text);
+export function toSearchHit(doc: SearchDocument, terms: string[]): SearchHit {
+  const folded = foldSearchText(doc.text);
   const found = terms.map((t) => folded.indexOf(t)).filter((i) => i >= 0);
   const start = Math.max(0, (found.length ? Math.min(...found) : 0) - SNIPPET_LEAD);
   const end = Math.min(doc.text.length, start + SNIPPET_LEN);

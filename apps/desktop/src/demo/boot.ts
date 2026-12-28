@@ -116,20 +116,28 @@ async function resetDemo(repo: Repository): Promise<void> {
   location.reload();
 }
 
-// Self-rescheduling, so the delay follows the current speed flag on the next pass.
+// One self-rescheduling loop per job lane and one for the sync, as in the host: a long card does not hold up
+// imports or the sync. The delay follows the current speed flag on the next pass.
 function startTicking(core: Core, simulator: Simulator): void {
+  const delay = () => (simulator.flags().speed === 0 ? FAST_TICK_MS : SLOW_TICK_MS);
+  for (const lane of ["import", "card"] as const) {
+    const pass = async (): Promise<void> => {
+      await attempt("tick", () => core.tick(lane));
+      setTimeout(() => void pass(), delay());
+    };
+    void pass();
+  }
   let lastSyncAt: Date | null = null;
-  const pass = async (): Promise<void> => {
-    await attempt("tick", () => core.tick());
+  const syncPass = async (): Promise<void> => {
     const now = new Date();
     const due = lastSyncAt === null || nextSyncAt(lastSyncAt, DEFAULT_SYNC_INTERVAL_MS, now).getTime() <= now.getTime();
     if (isOnboarded() && due) {
       lastSyncAt = now;
       await attempt("sync", () => core.runSync());
     }
-    setTimeout(() => void pass(), simulator.flags().speed === 0 ? FAST_TICK_MS : SLOW_TICK_MS);
+    setTimeout(() => void syncPass(), delay());
   };
-  void pass();
+  void syncPass();
 }
 
 // Logs the error code only, never the payload.

@@ -21,9 +21,12 @@ const SETTINGS: ProviderSettingsDto = {
   keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 8000,
+  parallelRequests: 3,
   tokenLimit: null,
   tariff: null,
   configured: false,
+  executablePath: "",
+  providers: [],
 };
 const USAGE: UsageSummary = { inputTokens: 0, outputTokens: 0, cost: null };
 const PLUGIN: PluginDto = {
@@ -57,7 +60,7 @@ const PROJECT: ProjectDto = {
 // Electron: no simulator, no MCP sandbox, a bridge instead. Each screen waits for something its data
 // (or its static content) puts on the page, so the empty body cannot pass the check.
 const SCREENS: { path: string; heading: string; core?: Partial<CoreClient>; ready: () => Promise<unknown> }[] = [
-  { path: "/status", heading: ru["nav.status"]!, ready: () => screen.findByText(ru["status.queue.running"]!) },
+  { path: "/status", heading: ru["nav.status"]!, ready: () => screen.findByText(ru["status.lead.empty"]!) },
   {
     path: "/search?q=zzz",
     heading: ru["nav.search"]!,
@@ -71,14 +74,19 @@ const SCREENS: { path: string; heading: string; core?: Partial<CoreClient>; read
     ready: () => screen.findByRole("region", { name: "Выбранные" }),
   },
   {
-    path: "/plugins",
+    path: "/settings/sources",
+    heading: ru["settings.sources"]!,
+    ready: () => screen.findByRole("heading", { level: 2, name: ru["exclusions.title"]! }),
+  },
+  {
+    path: "/settings/plugins",
     heading: ru["nav.plugins"]!,
     core: { listPlugins: async () => [PLUGIN] },
     ready: () => screen.findByRole("heading", { level: 2, name: PLUGIN.name }),
   },
-  { path: "/model", heading: ru["nav.model"]!, ready: () => screen.findByLabelText(ru["provider.key"]!) },
-  { path: "/mcp", heading: ru["nav.mcp"]!, ready: () => screen.findByText(ru["mcp.later"]!) },
-  { path: "/data", heading: ru["nav.data"]!, ready: () => screen.findByLabelText("Восстановить из файла") },
+  { path: "/settings/model", heading: ru["nav.model"]!, ready: () => screen.findByLabelText(ru["provider.key"]!) },
+  { path: "/settings/agents", heading: ru["nav.mcp"]!, ready: () => screen.findByText(ru["mcp.later"]!) },
+  { path: "/settings/data", heading: ru["nav.data"]!, ready: () => screen.findByLabelText("Восстановить из файла") },
 ];
 
 describe.each(SCREENS)("$path without the demo", ({ path, heading, core, ready }) => {
@@ -99,6 +107,19 @@ describe.each(SCREENS)("$path without the demo", ({ path, heading, core, ready }
 // The first-run wizard and the model form: their text must not mention the demo, and the form starts empty.
 const DEMO_WORDS = /демо|IndexedDB|браузер|demo\.invalid/i;
 const BLANK_SETTINGS: ProviderSettingsDto = { ...SETTINGS, baseUrl: "", model: "" };
+// The first run needs one project to choose before «Дальше» is enabled.
+const FIRST_RUN_PROJECT: ProjectDto = {
+  id: "a",
+  displayName: "Проект a",
+  canonicalPath: "/work/a",
+  sources: [],
+  selected: false,
+  importFrom: null,
+  exclusions: [],
+  recommendation: null,
+  isNew: false,
+  sessions: [],
+};
 
 describe("no demo in the real app's first run and model form", () => {
   it("wizard shows no demo wording through the model step", async () => {
@@ -108,15 +129,21 @@ describe("no demo in the real app's first run and model form", () => {
       simulator: null,
       mcp: null,
       shell: createFakeShell(),
-      core: createFakeCore({ getProviderSettings: async () => BLANK_SETTINGS, runSync: async () => {} }),
+      core: createFakeCore({
+        getProviderSettings: async () => BLANK_SETTINGS,
+        listProjects: async () => [FIRST_RUN_PROJECT],
+        updateProjectSelection: async () => {},
+        estimateImport: async () => ({ sessions: 0, messages: 0, approxTokens: 0, approxCost: null }),
+        runSync: async () => {},
+      }),
     });
-    await screen.findByRole("heading", { level: 2, name: ru["welcome.step.1"]! });
+    await screen.findByRole("heading", { level: 1, name: ru["welcome.step.projects"]! });
+    fireEvent.click(await screen.findByRole("checkbox", { name: FIRST_RUN_PROJECT.displayName }));
     expect(document.body.textContent).not.toMatch(DEMO_WORDS);
-    for (const step of [2, 3, 4]) {
-      fireEvent.click(screen.getByRole("button", { name: ru["welcome.next"]! }));
-      await screen.findByRole("heading", { level: 2, name: ru[`welcome.step.${step}`]! });
-    }
-    fireEvent.click(await screen.findByRole("button", { name: ru["welcome.setupModel"]! }));
+    fireEvent.click(screen.getByRole("button", { name: ru["welcome.next"]! }));
+    await screen.findByRole("heading", { level: 1, name: ru["welcome.step.model"]! });
+    expect(document.body.textContent).not.toMatch(DEMO_WORDS);
+    fireEvent.click(await screen.findByRole("radio", { name: /^Подключить модель/ }));
     const baseUrl = (await screen.findByLabelText(ru["provider.baseUrl"]!)) as HTMLInputElement;
     expect(baseUrl.value).toBe("");
     expect(document.body.textContent).not.toMatch(DEMO_WORDS);

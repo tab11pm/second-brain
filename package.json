@@ -15,9 +15,11 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "build:electron": "node apps/desktop/scripts/build-electron.mjs",
+    "build:claude-plugin": "node personal-plugins/claude-subscription/build.mjs",
     "start:electron": "npm run build:electron && electron apps/desktop/dist",
-    "e2e:electron": "npm run build:electron && playwright test -c playwright.electron.config.ts",
-    "package:linux": "npm run build:electron && electron-builder --config electron-builder.json --projectDir apps/desktop --linux --publish never"
+    "e2e:electron": "npm run build:electron && xvfb-run -a playwright test -c playwright.electron.config.ts",
+    "package:linux": "npm run build:electron && electron-builder --config electron-builder.json --projectDir apps/desktop --linux --publish never",
+    "package:windows": "npm run build:electron && electron-builder --config electron-builder.json --projectDir apps/desktop --win --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

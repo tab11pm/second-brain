@@ -27,6 +27,7 @@ export function RemovePlugin({ plugin: p }: { plugin: PluginDto }) {
   const id = useId();
   const [deleteData, setDeleteData] = useState(false);
   const remove = useMutation({
+    meta: { sound: 'remove' },
     mutationFn: (withData: boolean) => core.removePlugin(p.id, { deleteData: withData }),
     onSettled: () => refreshPlugins(qc),
   });
@@ -41,6 +42,7 @@ export function RemovePlugin({ plugin: p }: { plugin: PluginDto }) {
             variant="outline"
             size="sm"
             disabled={remove.isPending}
+            loading={remove.isPending}
             aria-label={`${ru["plugins.remove"]}: ${p.name}`}
           >
             {ru["plugins.remove"]}

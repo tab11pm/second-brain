@@ -1,8 +1,8 @@
 # Second Brain: SDK плагинов
 
-Этот документ описывает SDK в состоянии Stage 1 (демо). Все примеры взяты из кода репозитория: `packages/plugin-sdk/src/*.ts`, `packages/core/src/plugin-host/host.ts`, `examples/plugin-template/src/*.ts`. Если код меняется, документ нужно обновить вместе с ним.
+Этот документ описывает SDK и два режима запуска: демонстрационные плагины из workspace и устанавливаемые prebuilt-папки плагинов в Electron. Примеры и контракты находятся в `packages/plugin-sdk`, `packages/core` и `examples/`.
 
-Stage 1 не поставляет собранные пакеты плагинов и не загружает UI-bundle из внешнего файла: плагины подключаются из исходников workspace. Это граница Stage 2 (SPEC §13.1, п. 2).
+Папка устанавливаемого плагина содержит `plugin.json` и указанные в манифесте JavaScript entry-файлы. Хост проверяет и показывает манифест до установки, затем копирует проверенное содержимое в профиль пользователя. Обновление или переустановка требует нового явного подтверждения.
 
 ## 1. Манифест (PLG-02)
 
@@ -98,7 +98,7 @@ export interface SourceMessage {
 }
 
 export interface SourceIssue {
-  kind: "unknown_format" | "incomplete_record" | "access_denied" | "truncated";
+  kind: "unknown_format" | "incomplete_record" | "access_denied" | "truncated" | "oversized_record";
   locator: string;
   detail: string;
 }
@@ -131,7 +131,8 @@ export interface ConnectorCapability {
 ```
 
 - `discover` возвращает сессии. По контракту он читает не дальше первой строки каждого файла (с окном 1024 символа за пределами перевода строки).
-- `readChanges` возвращает только полные строки. Курсор — строка с числом: смещение в UTF-16 единицах сразу после последнего полного перевода строки. Неполная последняя строка не возвращается и курсор не сдвигает.
+- `readChanges` возвращает только полные строки. Курсор непрозрачен для хоста; коннектор может кодировать версию файла вместе со смещением в UTF-16 единицах после последнего полного перевода строки. Неполная последняя строка не возвращается и не должна сдвигать это смещение. Числовые курсоры старых установок нужно принимать при миграции.
+- Для источника есть действие «Перечитать файлы»: оно сбрасывает курсоры и запускает повторный импорт выбранного источника. Это нужно, если файл переписан без изменения размера и времени модификации либо переписана его уже прочитанная часть; автоматическая инкрементальная проверка не хеширует целиком большие файлы.
 - `diagnose` сообщает, доступен ли корень источника.
 
 ### 2.2. Провайдер модели (`llmProvider`)
@@ -140,9 +141,10 @@ export interface ConnectorCapability {
 export interface ProviderConfig {
   baseUrl: string;
   model: string;
-  apiKey: string;
+  apiKey: string; // "" when auth is "none"
   timeoutMs: number;
   maxInputChars: number;
+  executablePath?: string; // only for providers that run a local program
 }
 
 export interface GenerateResult {
@@ -151,7 +153,11 @@ export interface GenerateResult {
 }
 
 export interface LlmProviderCapability {
+  auth?: "api-key" | "none"; // default "api-key"; "none" needs no key, URL or model
+  defaults?: { timeoutMs: number; maxInputChars: number }; // the settings of this provider's first save
+  executable?: string; // base name of the local program it runs, e.g. "codex"; see below
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
+  listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;
   generate(
     ctx: PluginContext,
     cfg: ProviderConfig,
@@ -159,9 +165,18 @@ export interface LlmProviderCapability {
     signal: AbortSignal,
   ): Promise<GenerateResult>;
 }
+
+export interface ModelOption {
+  id: string;
+  name: string;
+}
 ```
 
-`apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
+Несколько провайдеров могут быть включены одновременно; активен один, его выбирает пользователь. Ключ сохраняется только для того провайдера, для которого введён, и не передаётся другим `api-key` провайдерам. Провайдер с `auth: "none"` получает пустые `apiKey`, `baseUrl` и `model`; `executablePath` — пустая строка или абсолютный путь к файлу с именем `executable` или `executable.exe` (например `codex` / `codex.exe`). Провайдер без `executable` принимает только пустую строку, а поле пути в форме для него не показывается. Имя, кроме букв, цифр, `.`, `_` и `-`, считается отсутствующим. В `ProviderOptionDto` поле `executable` содержит это имя или пустую строку.
+
+`apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` и `listModels` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
+
+`listModels` необязательный: без него форма модели показывает только текстовое поле. Хост вызывает его с несохранёнными значениями формы и ничего не записывает. Ключ из хранилища передаётся только тому провайдеру, который его сохранил, и только по тому адресу, для которого он сохранён; иначе хост отвечает `auth_failed` без запроса. Список показывается в том порядке, в котором его вернул плагин.
 
 ### 2.3. Страница интерфейса (`uiPage`)
 
@@ -222,6 +237,8 @@ export interface PluginContext {
 ### 2.5. Клиент ядра (`CoreClient`) и события
 
 `CoreClient` (`packages/plugin-sdk/src/api.ts`) — единственный способ страницы обращаться к ядру: он содержит методы `getStatus`, `listProjects`, `search`, `getRecord`, `listPlugins` и т. д. Полный список и DTO лежат в `api.ts`; их нельзя менять на уровне плагина.
+
+`listModels({ pluginId, baseUrl, apiKey?, executablePath? })` возвращает `{ ok: true, models: ModelOption[] }` или `{ ok: false, error }`. Он вызывает `listModels` провайдера (см. 2.2) с несохранёнными значениями формы: ничего не сохраняет, ограничен 30 секундами. Неизвестный или выключенный провайдер даёт `invalid_settings`; провайдер без `listModels` даёт пустой список.
 
 `subscribe(listener)` получает события `CoreEvent`:
 
@@ -288,6 +305,7 @@ export function toSerializedError(e: unknown): SerializedError;
 
 - Ошибки, которые плагин хочет показать, бросаются как `SbError` с кодом, сообщением и флагом `retryable`. Сообщение должно быть безопасным для показа пользователю.
 - Любое другое исключение превращается в `{ code: "internal", message: "Внутренняя ошибка", retryable: false }`: текст такой ошибки не попадает в UI и плагины.
+- `parseJsonAnswer(text)` читает JSON из ответа модели: как есть, из ```` ``` ```` блока, либо от первой `{` до последней `}` после `<think>`; если ничего не читается, возвращает `undefined`.
 
 ### Идемпотентность и доставка
 
@@ -298,7 +316,7 @@ export function toSerializedError(e: unknown): SerializedError;
 
 ## 5. Версия API и совместимость (DEV-03)
 
-Текущая версия API хоста — `HOST_API_VERSION = "1.0.0"` (`packages/plugin-sdk/src/compat.ts`). Плагин объявляет поддерживаемый диапазон в `apiVersionRange`.
+Текущая версия API хоста — `HOST_API_VERSION = "1.2.0"` (`packages/plugin-sdk/src/compat.ts`). Плагин объявляет поддерживаемый диапазон в `apiVersionRange`.
 
 ```ts
 export type CompatibilityResult =
@@ -348,8 +366,9 @@ runConnectorContract(template, { root: FIXTURE_ROOT, files: fixtureFiles });
 
 ## 7. Ограничения доверия (PLG-12)
 
-- `declaredAccess` — это декларация возможностей, а не техническая изоляция. Хост показывает её в диалоге установки («Установить из папки (Демо)»), но в Stage 1 не ограничивает доступ к файлам или сети.
-- Плагин работает в том же JavaScript-контексте, что и приложение. Передаваемый `ctx.fs` только для чтения, но общего запрета на обращение к системе нет. `ctx.fetch` — обычный `fetch`, переданный хостом.
+- `declaredAccess` — декларация доступа, а не техническая изоляция. Electron показывает её при проверке папки до подтверждения установки; она не ограничивает возможности кода.
+- Backend-код и UI-код плагина исполняются с доверием пользователя и не являются песочницей. `ctx.fs` предоставляет адаптер только для чтения, но сам JavaScript-код может обращаться к возможностям среды выполнения; `ctx.fetch` — обычный `fetch`.
+- В безопасном режиме Electron не загружает внешние плагины; их установленные данные и настройки сохраняются.
 - Нельзя обещать защиту от вредоносного локального плагина. Устанавливайте только код, который вы сами проверили.
 - У каждого плагина собственная лицензия (поле `license`). Хост её не проверяет.
 
@@ -357,13 +376,13 @@ runConnectorContract(template, { root: FIXTURE_ROOT, files: fixtureFiles });
 
 - Страница доступна по маршруту `/p/<pluginId>`. Пункт меню строится из `uiPage.navLabel` и показывается только для включённого плагина.
 - Компонент получает `UiPageProps`: `core` (тот же `CoreClient`, что и у приложения) и `pluginId`.
-- React и библиотека `@second-brain/ui` предоставляются хостом. Плагин импортирует их из workspace и не должен поставлять свои копии. `plugin-sdk` объявляет `react` как peer-зависимость.
+- В Electron внешний UI entry загружается как JavaScript-модуль с origin приложения. React и `@second-brain/ui` предоставляются хостом: импортируйте их как peer API, не включайте вторую копию React в плагин. `plugin-sdk` объявляет `react` как peer-зависимость.
 - Ошибка рендера страницы перехватывается error boundary: появляется сообщение «Страница не отрисовалась», кнопка повтора и ссылка на экран плагинов. Меню и остальные экраны продолжают работать.
 - Если плагин выключен, пункт меню исчезает. Открытая страница плагина переходит на «Состояние» с уведомлением.
 
 ## 9. Пробуем пример в демо
 
-Демо собирает плагины из `apps/desktop/src/demo/plugins.ts`. Установочные кандидаты — `examples/plugin-template` и `examples/incompatible-plugin`.
+Демо собирает плагины из `apps/desktop/src/demo/plugins.ts`. Установочные кандидаты — `examples/plugin-template` и `examples/incompatible-plugin`; демонстрационный режим не устанавливает внешние папки.
 
 1. Запустить демо: `npm install`, затем `npm run dev` (адрес `http://localhost:5173`).
 2. Открыть «Плагины» → «Установить из папки (Демо)» и выбрать `example.json-sessions`. Диалог показывает заявленный доступ (`/home/demo/json-sessions`).
@@ -373,10 +392,11 @@ runConnectorContract(template, { root: FIXTURE_ROOT, files: fixtureFiles });
 
 Отладка: логи плагина в консоли браузера с префиксом `[plugin:<id>]`. Ошибка активации видна в строке плагина на экране «Плагины»: текст берётся по коду ошибки.
 
-Сборка: отдельного шага сборки в Stage 1 нет. Пакеты подключаются из исходников (`"exports": {".": "./src/index.ts"}`). Проверка на Windows в этой сборке не выполнялась; `defaultRoots("win32")` в шаблоне возвращает путь Windows, но проверено только на Linux.
+Для проверяемой папки внешнего плагина соберите `examples/json-session-plugin` командой `npm run build -w @second-brain/example-json-session-plugin`. Результат в `dist` содержит манифест и prebuilt JavaScript entry-файлы. Backend entry должен быть самодостаточным и не полагаться на поиск пакетов из `node_modules`; UI может импортировать React и `@second-brain/ui`, предоставленные приложением.
 
-## 10. Что будет в Stage 2
+## 10. Установка в Electron
 
-- Собранные пакеты плагинов и их установка из файлов без исходников (SPEC §13.1, п. 2).
-- Загрузка prebuilt UI-bundle в упакованном Electron: React runtime, CSP, ассеты, маршрутизация без dev-сервера (UIX-02, §13.1 п. 2). Способ загрузки проверяется до фиксации SDK.
-- Пока такого механизма нет, плагины страницы подключаются из исходников workspace, как в демо.
+- Собранные папки плагинов и их установка с явным подтверждением доверия.
+- Внешняя UI-страница загружается с origin приложения и использует общие React и `@second-brain/ui`.
+- Backend entry должен быть самодостаточным и не полагаться на поиск пакетов из `node_modules`.
+- Плагины выполняются с доверием пользователя, а не в песочнице. Безопасный режим не загружает внешний код и сохраняет состояние плагинов.

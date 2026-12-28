@@ -1,5 +1,6 @@
 import {
   definePlugin,
+  parseJsonAnswer,
   SbError,
   type LlmProviderCapability,
   type PluginContext,
@@ -19,13 +20,17 @@ const manifest: PluginManifest = {
   entries: { backend: "src/index.ts" },
 };
 
+interface ModelsResponse {
+  data?: { id?: unknown }[];
+}
+
 interface ChatResponse {
-  choices?: { message?: { content?: unknown } }[];
+  choices?: { finish_reason?: unknown; message?: { content?: unknown } }[];
   usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
 }
 
-function invalidOutput(): SbError {
-  return new SbError({ code: "invalid_output", message: "Ответ провайдера не похож на JSON", retryable: true });
+function invalidOutput(reason: "not_json" | "truncated" = "not_json"): SbError {
+  return new SbError({ code: "invalid_output", message: "Ответ провайдера не похож на JSON", retryable: true, details: { reason } });
 }
 
 // Maps HTTP and transport failures to SbError. The caller's own abort is rethrown unchanged.
@@ -73,13 +78,30 @@ const llmProvider: LlmProviderCapability = {
     await send(ctx, cfg, signal, "/models", { method: "GET" });
   },
 
+  async listModels(ctx, cfg, signal) {
+    const res = await send(ctx, cfg, signal, "/models", { method: "GET" });
+    let body: ModelsResponse | null;
+    try {
+      body = (await res.json()) as ModelsResponse | null;
+    } catch {
+      throw invalidOutput();
+    }
+    const data = body?.data;
+    if (!Array.isArray(data)) throw invalidOutput();
+    const ids = new Set<string>();
+    for (const model of data) {
+      if (typeof model?.id === "string" && model.id !== "") ids.add(model.id);
+    }
+    return [...ids].sort().map((id) => ({ id, name: id }));
+  },
+
   async generate(ctx, cfg, req, signal) {
     const res = await send(ctx, cfg, signal, "/chat/completions", {
       method: "POST",
       body: JSON.stringify({
         model: cfg.model,
         messages: [
-          { role: "system", content: req.system },
+          { role: "system", content: `${req.system}\n\nJSON schema of the answer:\n${JSON.stringify(req.jsonSchema)}` },
           { role: "user", content: req.user },
         ],
         response_format: { type: "json_schema", json_schema: { name: "cards", schema: req.jsonSchema } },
@@ -91,14 +113,13 @@ const llmProvider: LlmProviderCapability = {
     } catch {
       throw invalidOutput();
     }
-    const content = body.choices?.[0]?.message?.content;
+    const choice = body.choices?.[0];
+    // The token limit cut the answer off; the JSON cannot be complete.
+    if (choice?.finish_reason === "length") throw invalidOutput("truncated");
+    const content = choice?.message?.content;
     if (typeof content !== "string") throw invalidOutput();
-    let output: unknown;
-    try {
-      output = JSON.parse(content);
-    } catch {
-      throw invalidOutput();
-    }
+    const output = parseJsonAnswer(content);
+    if (output === undefined) throw invalidOutput();
     const prompt = body.usage?.prompt_tokens;
     const completion = body.usage?.completion_tokens;
     const usage =

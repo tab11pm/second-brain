@@ -16,6 +16,7 @@ import type { Simulator } from "../../../demo/simulator";
 import { useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
 import { errorText } from "../../state/error-text";
+import { SettingRow } from "../Settings/SettingRow";
 
 // The reset clears the onboarding flag, so the first-run page is where the user goes next.
 export function ResetDemo() {
@@ -26,32 +27,32 @@ export function ResetDemo() {
 function ResetSection({ simulator }: { simulator: Simulator }) {
   const navigate = useNavigate();
   const reset = useMutation({
+    meta: { sound: 'remove' },
     mutationFn: () => simulator.resetDemo(),
     onSuccess: () => navigate("/welcome"),
   });
   return (
-    <section aria-labelledby="data-demo" className="space-y-3 rounded-md border bg-card p-4">
-      <h2 id="data-demo" className="font-semibold">
-        {ru["data.demo.title"]}
-      </h2>
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button variant="destructive" disabled={reset.isPending}>
-            {ru["demo.reset"]}
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{ru["demo.reset.title"]}</AlertDialogTitle>
-            <AlertDialogDescription>{ru["demo.reset.body"]}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{ru["demo.cancel"]}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => reset.mutate()}>{ru["demo.reset.confirm"]}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {reset.isError && <p role="alert">{errorText(reset.error)}</p>}
+    <section aria-labelledby="data-demo">
+      <SettingRow labelId="data-demo" label={ru["data.demo.title"]} hint={ru["data.demo.hint"]}>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="destructive" disabled={reset.isPending} loading={reset.isPending}>
+              {ru["demo.reset"]}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{ru["demo.reset.title"]}</AlertDialogTitle>
+              <AlertDialogDescription>{ru["demo.reset.body"]}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{ru["demo.cancel"]}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => reset.mutate()}>{ru["demo.reset.confirm"]}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {reset.isError && <p role="alert">{errorText(reset.error)}</p>}
+      </SettingRow>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import type { checkCompatibility } from "./compat";
-import type { SourceDiagnostic, SourceIssue, SourceMessage } from "./capabilities";
+import type { ModelOption, SourceDiagnostic, SourceIssue, SourceMessage } from "./capabilities";
 import type { SerializedError } from "./errors";
 import type { CoreEvent } from "./events";
 import type { Capability, PluginManifest } from "./manifest";
@@ -15,6 +15,8 @@ export interface CoreStatus {
   paused: boolean;
   providerConfigured: boolean;
   jobCounts: Record<JobState, number>;
+  // The same counts per job type (the menu's stage bars read them without listing the jobs).
+  jobCountsByType: Record<JobDto["type"], Record<JobState, number>>;
   blockedCount: number;
   lastImportAt: string | null;
   lastErrors: { jobId: string; code: string; message: string; at: string }[];
@@ -78,7 +80,7 @@ export interface JobDto {
   state: JobState;
   attempts: number;
   nextAttemptAt: string | null;
-  blockedReason: "provider_not_configured" | "budget_exhausted" | null;
+  blockedReason: "provider_not_configured" | "budget_exhausted" | "quota_exhausted" | null;
   error: SerializedError | null;
   projectId: string;
   createdAt: string;
@@ -116,6 +118,41 @@ export interface SearchPage {
   total: number;
   cursor: string | null;
   hasMore: boolean;
+}
+
+export type AtomType = AtomDto["type"];
+
+export interface RecentQuery {
+  since?: string;
+  types?: AtomType[];
+  cursor?: string;
+  limit?: number; // 1..50, default 20
+}
+
+export interface RecentCardDto {
+  id: string;
+  title: string;
+  projectId: string;
+  sourceId: string;
+  eventAt: string | null;
+  superseded: boolean;
+  atoms: { id: string; type: AtomType; text: string }[];
+}
+
+export interface RecentPage {
+  items: RecentCardDto[]; // newest first by eventAt, then by id
+  total: number;
+  counts: Record<AtomType, number>; // atoms of the cards in the period `since`, ignoring `types`
+  cursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ReplacementDto {
+  atomId: string;
+  cardId: string;
+  projectId: string;
+  before: { text: string; eventAt: string | null };
+  after: { text: string; eventAt: string | null };
 }
 
 export interface EvidenceRefDto {
@@ -188,13 +225,34 @@ export interface Tariff {
 }
 
 export interface ProviderSettingsInput {
+  pluginId?: string; // omitted = the active provider
   baseUrl: string;
   model: string;
+  executablePath?: string;
   apiKey?: string; // omitted = keep the in-memory key
   timeoutMs: number;
   maxInputChars: number;
+  parallelRequests?: number; // omitted = the default
   tokenLimit: number | null;
   tariff: Tariff | null;
+}
+
+export interface ProviderOptionDto {
+  id: string;
+  name: string;
+  auth: "api-key" | "none";
+  hasKey: boolean;
+  settings: {
+    baseUrl: string;
+    model: string;
+    executablePath: string;
+    timeoutMs: number;
+    maxInputChars: number;
+    parallelRequests: number;
+    tokenLimit: number | null;
+    tariff: Tariff | null;
+  };
+  executable: string; // "" when the provider runs no local program
 }
 
 // Never contains the key.
@@ -202,14 +260,17 @@ export interface ProviderSettingsDto {
   pluginId: string;
   baseUrl: string;
   model: string;
+  executablePath: string;
   hasKey: boolean;
   // Where the key is kept: the OS keyring, or only in memory until the app exits.
   keyStorage: "system" | "memory";
   timeoutMs: number;
   maxInputChars: number;
+  parallelRequests: number;
   tokenLimit: number | null;
   tariff: Tariff | null;
   configured: boolean;
+  providers: ProviderOptionDto[];
 }
 
 export interface UsageSummary {
@@ -264,7 +325,7 @@ export interface CoreClient {
   updateProjectSelection(id: string, sel: ProjectSelection): Promise<void>;
   mergeProjects(targetId: string, otherId: string): Promise<void>;
   estimateImport(): Promise<ImportEstimate>;
-  runSync(opts?: { sourceId?: string }): Promise<void>;
+  runSync(opts?: { sourceId?: string; rescan?: boolean }): Promise<void>;
   listJobs(f?: { state?: JobState[] }): Promise<JobDto[]>;
   pauseQueue(): Promise<void>;
   resumeQueue(): Promise<void>;
@@ -272,6 +333,8 @@ export interface CoreClient {
   cancelRunning(): Promise<void>;
   retryFailed(): Promise<void>;
   search(q: SearchQuery): Promise<SearchPage>;
+  listRecentCards(q: RecentQuery): Promise<RecentPage>;
+  listReplacements(): Promise<ReplacementDto[]>; // only confirmationStatus "suggested", newest first, at most 20
   getRecord(id: string): Promise<RecordDto>;
   getSourceExcerpt(messageId: string, ctx?: { before?: number; after?: number }): Promise<ExcerptDto>;
   confirmSupersedes(atomId: string): Promise<void>;
@@ -279,6 +342,13 @@ export interface CoreClient {
   getProviderSettings(): Promise<ProviderSettingsDto>;
   saveProviderSettings(s: ProviderSettingsInput): Promise<void>;
   testProvider(): Promise<{ ok: true } | { ok: false; error: SerializedError }>;
+  // Models of a provider for the form's unsaved values. The stored key is sent only to the address it was saved for.
+  listModels(q: {
+    pluginId: string;
+    baseUrl: string;
+    apiKey?: string;
+    executablePath?: string;
+  }): Promise<{ ok: true; models: ModelOption[] } | { ok: false; error: SerializedError }>;
   getUsage(): Promise<UsageSummary>;
   listPlugins(): Promise<PluginDto[]>;
   listInstallCandidates(): Promise<InstallCandidateDto[]>;
