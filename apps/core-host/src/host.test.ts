@@ -1,11 +1,13 @@
 import type { Core, CoreDeps } from "@second-brain/core";
+import { createCore } from "@second-brain/core";
+import { setup } from "@second-brain/core/testing";
 import type { CoreEvent } from "@second-brain/plugin-sdk";
 import { SbError } from "@second-brain/plugin-sdk";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { runHost, type HostIo } from "./host";
+import { bundledPlugins, runHost, type HostIo } from "./host";
 import type { HostToMain, MainToHost, Wire } from "./protocol";
 
 const STATUS = { state: "ready" };
@@ -403,5 +405,28 @@ describe("runHost", () => {
       rmSync(dataDir, { recursive: true, force: true });
       rmSync(codexHome, { recursive: true, force: true });
     }
+  });
+});
+
+describe("bundled codex provider", () => {
+  const SETTINGS = { pluginId: "openai-compatible", baseUrl: "https://llm.example", model: "demo-model", apiKey: "sk-demo-not-a-real-key-0000", timeoutMs: 30_000, maxInputChars: 2000, tokenLimit: null, tariff: null };
+
+  test("a new profile lists codex-provider enabled and has no active provider yet", async () => {
+    const { deps } = setup();
+    const core = await createCore({ ...deps, bundled: bundledPlugins() });
+    expect((await core.listPlugins()).find((p) => p.id === "codex-provider")).toMatchObject({ state: "enabled", builtIn: true });
+    expect((await core.getProviderSettings()).pluginId).toBe("");
+    await core.dispose();
+  });
+
+  test("an existing profile gets codex-provider enabled and keeps its active provider", async () => {
+    const { deps } = setup();
+    const before = await createCore({ ...deps, bundled: [bundledPlugins()[0]!, ...bundledPlugins().slice(2)] });
+    await before.saveProviderSettings(SETTINGS);
+    await before.dispose();
+    const after = await createCore({ ...deps, bundled: bundledPlugins() });
+    expect((await after.listPlugins()).find((p) => p.id === "codex-provider")).toMatchObject({ state: "enabled" });
+    expect((await after.getProviderSettings()).pluginId).toBe("openai-compatible");
+    await after.dispose();
   });
 });

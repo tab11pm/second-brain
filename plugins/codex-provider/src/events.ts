@@ -37,7 +37,7 @@ export function codexError(code: CodexErrorCode): SbError {
 
 export function classifyFailure(text: string): SbError {
   if (/usage limit|rate limit|quota/i.test(text)) return codexError("quota_exceeded");
-  if (/not logged in|unauthorized|401/i.test(text)) return codexError("codex_not_logged_in");
+  if (/not logged in|unauthorized|\b401\b/i.test(text)) return codexError("codex_not_logged_in");
   if (/unexpected argument|unknown feature/i.test(text)) return codexError("codex_outdated");
   return codexError("provider_unavailable");
 }
@@ -47,9 +47,11 @@ const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null 
 const ALLOWED_ITEM_TYPES = new Set(["agent_message", "reasoning", "error"]);
 
 // Reads the `codex exec --json` stream line by line; the first failure event throws.
-export function createEventReader(): { push(line: string): void; finish(): CodexResult } {
+// A top-level `error` may be a transient reconnect notice, so it is remembered, not thrown.
+export function createEventReader(): { push(line: string): void; finish(): CodexResult; failureText(): string } {
   let text: string | null = null;
   let usage: CodexResult["usage"] = null;
+  let pendingError = "";
   return {
     push(line: string): void {
       let event: unknown;
@@ -72,13 +74,18 @@ export function createEventReader(): { push(line: string): void; finish(): Codex
             ? { inputTokens: u.input_tokens, outputTokens: u.output_tokens }
             : null;
       } else if (type === "turn.failed") {
-        throw classifyFailure(messageOf(event.error));
+        throw classifyFailure(messageOf(event.error) || pendingError);
       } else if (type === "error") {
-        throw classifyFailure(messageOf(event));
+        pendingError = messageOf(event);
       }
     },
+    // The remembered top-level error, for a nonzero exit that had no turn.failed event.
+    failureText: () => pendingError,
     finish(): CodexResult {
-      if (text === null) throw codexError("invalid_output");
+      if (text === null) {
+        if (pendingError) throw classifyFailure(pendingError);
+        throw codexError("invalid_output");
+      }
       return { text, usage };
     },
   };

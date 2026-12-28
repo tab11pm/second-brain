@@ -64,12 +64,32 @@ describe("createEventReader", () => {
     expect(errorOf(() => reader.push(line))).toMatchObject({ code: "quota_exceeded", retryable: true });
   });
 
-  it("throws the classified error on a top-level error", () => {
+  it("does not throw on a top-level error that is only a reconnect notice", () => {
     const reader = createEventReader();
-    expect(errorOf(() => reader.push('{"type":"error","message":"Not logged in"}'))).toMatchObject({
-      code: "codex_not_logged_in",
-      retryable: false,
+    reader.push('{"type":"error","message":"Reconnecting... 1/5"}');
+    reader.push(message("ok"));
+    expect(reader.finish().text).toBe("ok");
+  });
+
+  it("throws the remembered top-level error when no message arrives", () => {
+    const reader = createEventReader();
+    reader.push('{"type":"error","message":"Not logged in"}');
+    expect(errorOf(() => reader.finish())).toMatchObject({ code: "codex_not_logged_in", retryable: false });
+  });
+
+  it("classifies the remembered error when turn.failed has no message", () => {
+    const reader = createEventReader();
+    reader.push('{"type":"error","message":"You have hit your usage limit"}');
+    expect(errorOf(() => reader.push('{"type":"turn.failed","error":{}}'))).toMatchObject({
+      code: "quota_exceeded",
+      retryable: true,
     });
+  });
+
+  it("gives invalid_output when the only error event has no message text", () => {
+    const reader = createEventReader();
+    reader.push('{"type":"error"}');
+    expect(errorOf(() => reader.finish())).toMatchObject({ code: "invalid_output", retryable: true });
   });
 });
 
@@ -81,6 +101,7 @@ describe("classifyFailure", () => {
     ["not logged in", "codex_not_logged_in", false],
     ["Unauthorized", "codex_not_logged_in", false],
     ["HTTP 401", "codex_not_logged_in", false],
+    ["request 4012 failed", "provider_unavailable", true],
     ["error: unexpected argument '--ephemeral'", "codex_outdated", false],
     ["unknown feature flag", "codex_outdated", false],
     ["something else broke", "provider_unavailable", true],
