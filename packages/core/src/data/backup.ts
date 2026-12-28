@@ -1,4 +1,5 @@
 import { SbError, type FileDto } from "@second-brain/plugin-sdk";
+import { withoutExecutablePath } from "../core/provider";
 import { ensureSources } from "../core/sources";
 import { transition } from "../jobs/machine";
 import type { Runner } from "../jobs/runner";
@@ -76,6 +77,7 @@ export interface RestoreDeps {
   host: PluginHost;
   runner: Runner;
   platform: "linux" | "win32";
+  keyOwner: string | null; // this machine's key owner, read before the restore; the file's owner is not ours
 }
 
 // Replaces the whole database. The file is validated before the running jobs are stopped or anything is written.
@@ -91,7 +93,11 @@ export async function restoreBackup(
   // Paused and expired leases go into the same replace as the data, so no tick can start a restored job first.
   const tables = Object.fromEntries(STORE_NAMES.map((s) => [s, data[s] ?? []])) as Dump;
   tables.jobs = tables.jobs.map((j) => (j.state === "running" ? transition(j, { type: "leaseExpired" }, now) : j));
-  tables.settings = [...tables.settings.filter((s) => s.id !== "queue"), { id: "queue", value: { paused: true } }];
+  tables.settings = [
+    ...tables.settings.filter((s) => s.id !== "queue" && s.id !== "providerKeyOwner").map(withoutExecutablePath),
+    { id: "queue", value: { paused: true } },
+    ...(d.keyOwner === null ? [] : [{ id: "providerKeyOwner", value: d.keyOwner }]),
+  ];
   await d.repo.replaceAll(tables);
 
   await d.host.reload();

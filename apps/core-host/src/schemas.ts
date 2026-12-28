@@ -35,8 +35,10 @@ const tariff = z.strictObject({
   currency: z.string(),
 });
 const providerSettingsInput = z.strictObject({
+  pluginId: z.string().optional(),
   baseUrl: z.string(),
   model: z.string(),
+  executablePath: z.string().optional(),
   apiKey: z.string().optional(),
   timeoutMs: z.number(),
   maxInputChars: z.number(),

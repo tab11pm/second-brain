@@ -4,6 +4,7 @@ import { newJob } from "../import/schedule";
 import { createMemoryRepository } from "../memory-repository";
 import type { Repository } from "../repository";
 import type { JobRow } from "../rows";
+import { QUOTA_HOLD_MS } from "./machine";
 import { createRunner, type RunnerOptions } from "./runner";
 
 const NOW = new Date("2026-11-11T10:00:00.000Z");
@@ -431,5 +432,57 @@ describe("independent lanes", () => {
     const fresh = runner(repo, { handlers: { import: async () => {}, card: async (j) => { cards.push(j.id); } } });
     await fresh.tick();
     expect(cards).toEqual([]);
+  });
+
+  test("a quota error holds cards for 30 minutes while imports go on", async () => {
+    let at = NOW;
+    const card = vi.fn(async () => { throw new SbError({ code: "quota_exceeded", message: "", retryable: true }); });
+    const importJob = vi.fn(async () => {});
+    const repo = await setup([job("c1", "card"), job("c2", "card")]);
+    const r = runner(repo, { now: () => at, handlers: { import: importJob, card } });
+    await r.tick("card");
+    await r.tick("card");
+    expect(card).toHaveBeenCalledTimes(1);
+    expect((await repo.dump()).jobs.map((j) => j.blockedReason)).toEqual(["quota_exhausted", "quota_exhausted"]);
+    await repo.write((tx) => tx.put("jobs", job("i1", "import")));
+    await r.tick("import");
+    expect(importJob).toHaveBeenCalledTimes(1);
+    at = new Date(NOW.getTime() + QUOTA_HOLD_MS);
+    await r.tick("card");
+    expect(card).toHaveBeenCalledTimes(2);
+  });
+
+  test("clearQuotaHold lets the next tick start a card", async () => {
+    const card = vi.fn(async () => { throw new SbError({ code: "quota_exceeded", message: "", retryable: true }); });
+    const repo = await setup([job("c1", "card")]);
+    const r = runner(repo, { handlers: { import: async () => {}, card } });
+    await r.tick("card");
+    r.clearQuotaHold();
+    await r.tick("card");
+    expect(card).toHaveBeenCalledTimes(2);
+  });
+
+  test("stale blocked reasons are cleared when cards can run", async () => {
+    const repo = await setup([
+      job("c1", "card", NOW_ISO, { blockedReason: "quota_exhausted" }),
+      job("c2", "card", NOW_ISO, { blockedReason: "quota_exhausted" }),
+    ]);
+    await runner(repo, { handlers: { import: async () => {}, card: async () => {} } }).tick("card");
+    expect((await repo.dump()).jobs.map((j) => j.blockedReason)).toEqual([null, null]);
+  });
+
+  test("a job cancelled while running stays cancelled when its quota error arrives, and the hold still starts", async () => {
+    const repo = await setup([job("c1", "card"), job("c2", "card")]);
+    const card = vi.fn(async () => {
+      r.cancelRunning();
+      throw new SbError({ code: "quota_exceeded", message: "", retryable: true });
+    });
+    const r = runner(repo, { handlers: { import: async () => {}, card } });
+    await r.tick("card");
+    const jobs = (await repo.dump()).jobs;
+    expect(jobs.find((j) => j.id === "c1")).toMatchObject({ state: "cancelled" });
+    expect(jobs.find((j) => j.id === "c2")).toMatchObject({ state: "queued", blockedReason: null });
+    await r.tick("card");
+    expect(card).toHaveBeenCalledTimes(1);
   });
 });

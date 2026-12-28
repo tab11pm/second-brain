@@ -218,7 +218,7 @@ function remapRefs(refs: ChunkRef[], oldId: string, newId: string, length: numbe
   });
 }
 
-async function refsHash(refs: ChunkRef[], textOf: (id: string) => string): Promise<string> {
+export async function refsHash(refs: ChunkRef[], textOf: (id: string) => string): Promise<string> {
   return sha256(refs.map((r) => textOf(r.messageId).slice(r.start, r.end)).join(""));
 }
 

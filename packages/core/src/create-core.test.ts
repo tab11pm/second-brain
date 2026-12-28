@@ -1,10 +1,11 @@
-import { SbError } from "@second-brain/plugin-sdk";
+import { definePlugin, SbError, type LlmProviderCapability, type ProviderConfig, type ProviderSettingsInput } from "@second-brain/plugin-sdk";
 import { describe, expect, test } from "vitest";
 import { createCore } from "./create-core";
 import { newJob } from "./import/schedule";
 import { createMemoryRepository } from "./memory-repository";
 import type { Repository } from "./repository";
-import { createFakeConnector } from "./testing";
+import { createFakeConnector, createFakeProvider } from "./testing";
+import { manifest } from "./testing/core-fixtures";
 import {
   KEY,
   NOW_ISO,
@@ -418,3 +419,263 @@ describe("createCore", () => {
     expect(loaded).not.toContain("cards");
   });
 });
+
+describe("provider selection", () => {
+  const LOCAL = definePlugin({
+    manifest: manifest("llm.local", "llm-provider"),
+    llmProvider: { ...createFakeProvider(), auth: "none", defaults: { timeoutMs: 300_000, maxInputChars: 40_000 } },
+  });
+  const OTHER = definePlugin({ manifest: manifest("llm.other", "llm-provider"), llmProvider: createFakeProvider() });
+  const LOCAL_SETTINGS = { ...SETTINGS, pluginId: "llm.local", baseUrl: "", model: "" };
+
+  test("a provider without a key is configured once it is chosen", async () => {
+    const { deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    expect((await core.getProviderSettings()).configured).toBe(false);
+    await core.saveProviderSettings(LOCAL_SETTINGS);
+    expect(await core.getProviderSettings()).toMatchObject({ pluginId: "llm.local", configured: true });
+  });
+
+  test("switching away and back keeps each provider's settings and key", async () => {
+    const { deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake", apiKey: KEY });
+    await core.saveProviderSettings(LOCAL_SETTINGS);
+    const back = (await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")!;
+    expect(back).toMatchObject({ hasKey: true, settings: { baseUrl: SETTINGS.baseUrl, model: SETTINGS.model } });
+  });
+
+  test("new provider starts from its own defaults", async () => {
+    const core = await createCore(setup({ extraProviders: [LOCAL] }).deps);
+    const option = (await core.getProviderSettings()).providers.find((p) => p.id === "llm.local")!;
+    expect(option.settings).toMatchObject({ timeoutMs: 300_000, maxInputChars: 40_000 });
+  });
+
+  test("a key is not offered to another api-key provider", async () => {
+    const { deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake", apiKey: KEY });
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other" });
+    expect(await core.getProviderSettings()).toMatchObject({ pluginId: "llm.other", configured: false, hasKey: false });
+    const other = (await core.getProviderSettings()).providers.find((p) => p.id === "llm.other")!;
+    expect(other).toMatchObject({ hasKey: false });
+  });
+
+  test("disabling the chosen provider leaves none active", async () => {
+    const { deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY });
+    await core.saveProviderSettings(LOCAL_SETTINGS);
+    await core.disablePlugin("llm.local");
+    expect(await core.getProviderSettings()).toMatchObject({ configured: false });
+  });
+
+  test("unknown provider id is rejected", async () => {
+    const core = await createCore(setup().deps);
+    await expect(core.saveProviderSettings({ ...SETTINGS, pluginId: "nope" })).rejects.toMatchObject({ code: "invalid_settings" });
+  });
+
+  test("executable path must be an absolute path to codex", async () => {
+    const core = await createCore(setup({ extraProviders: [LOCAL] }).deps);
+    await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "/usr/bin/node" })).rejects.toMatchObject({ code: "invalid_settings" });
+    await expect(core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "codex" })).rejects.toMatchObject({ code: "invalid_settings" });
+    await core.saveProviderSettings({ ...LOCAL_SETTINGS, executablePath: "/home/u/.local/bin/codex" });
+  });
+
+  test("restoreSnapshot drops the executable path", async () => {
+    const { repo, deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY, executablePath: "/usr/bin/codex" });
+    (repo as Repository).swapFrom = async (_path, fixup, afterValidated) => {
+      await afterValidated?.();
+      await repo.write(fixup);
+      return { safetyPath: "/safe.db" };
+    };
+    await core.restoreSnapshot("selected.db");
+    const rows = (await repo.dump()).settings.filter((s) => s.id === "provider" || s.id.startsWith("provider:"));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.value).toMatchObject({ executablePath: "" });
+  });
+
+  // Runs one sync, import and card pass with a provider that is not keyed; returns the repository and the configs it was called with.
+  async function cardRun(provider: LlmProviderCapability, settings: ProviderSettingsInput) {
+    const connector = createFakeConnector({
+      sessions: [{ externalId: "e1", projectPath: "/work/a", title: "Demo", lastActivityAt: NOW_ISO, sizeBytes: 10, locator: "loc1" }],
+      data: {
+        loc1: {
+          messages: [
+            { externalId: "m1", role: "user", order: 0, text: "We picked the zebrafish tank for the lab", eventAt: NOW_ISO },
+            { externalId: "m2", role: "assistant", order: 1, text: "Agreed, the tank is ready", eventAt: NOW_ISO },
+          ],
+        },
+      },
+    });
+    const local = definePlugin({ manifest: manifest("llm.local", "llm-provider"), llmProvider: provider });
+    const { repo, deps } = setup({ connector, extraProviders: [local] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings(settings);
+    await core.runSync();
+    const [project] = await core.listProjects();
+    if (!project) throw new Error("sync created no project");
+    await core.updateProjectSelection(project.id, { selected: true, importFrom: null, exclusions: [] });
+    await core.runSync();
+    for (let i = 0; i < 10 && (await core.listJobs({ state: ["queued", "running", "retry_wait"] })).length > 0; i++) await core.tick();
+    return repo;
+  }
+  const LOCAL_DEFAULTS = { timeoutMs: 300_000, maxInputChars: 40_000 };
+
+  test("card without a model name is labelled by its provider", async () => {
+    const repo = await cardRun({ ...citingProvider("Zebrafish tank decision"), auth: "none", defaults: LOCAL_DEFAULTS }, LOCAL_SETTINGS);
+    expect((await repo.dump()).cards.map((c) => c.modelId)).toEqual(["llm.local"]);
+  });
+
+  test("a model saved for a provider without a key reaches generate and labels the card", async () => {
+    const inner = citingProvider("Zebrafish tank decision");
+    const configs: ProviderConfig[] = [];
+    const provider: LlmProviderCapability = {
+      ...inner,
+      auth: "none",
+      defaults: LOCAL_DEFAULTS,
+      generate: (ctx, cfg, req, signal) => {
+        configs.push(cfg);
+        return inner.generate(ctx, cfg, req, signal);
+      },
+    };
+    const repo = await cardRun(provider, { ...LOCAL_SETTINGS, baseUrl: "http://local.example/v1", model: "local-model" });
+    expect(configs[0]).toMatchObject({ baseUrl: "http://local.example/v1", model: "local-model", apiKey: "" });
+    expect((await repo.dump()).cards.map((c) => c.modelId)).toEqual(["local-model"]);
+  });
+
+  test("saving another provider keeps the previous provider's row and key", async () => {
+    const { repo, deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    // An install from before this change: one active row, no per-provider rows, no owner.
+    await repo.write((tx) =>
+      tx.put("settings", {
+        id: "provider",
+        value: { pluginId: "llm.fake", baseUrl: SETTINGS.baseUrl, model: SETTINGS.model, timeoutMs: 30_000, maxInputChars: 2000, tokenLimit: null, tariff: null },
+      }),
+    );
+    deps.secrets.set(KEY);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", baseUrl: "https://other.example", model: "other-model" });
+    const { providers } = await core.getProviderSettings();
+    expect(providers.find((p) => p.id === "llm.fake")).toMatchObject({
+      hasKey: true,
+      settings: { baseUrl: SETTINGS.baseUrl, model: SETTINGS.model },
+    });
+    expect(providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: false });
+  });
+
+  test("rows saved before executablePath existed read it as empty", async () => {
+    const { repo, deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    await repo.write((tx) =>
+      tx.put("settings", {
+        id: "provider",
+        value: { pluginId: "llm.fake", baseUrl: SETTINGS.baseUrl, model: SETTINGS.model, timeoutMs: 30_000, maxInputChars: 2000, tokenLimit: null, tariff: null },
+      }),
+    );
+    const settings = await core.getProviderSettings();
+    expect(settings.executablePath).toBe("");
+    expect(settings.providers.map((p) => p.settings.executablePath)).toEqual(["", ""]);
+  });
+
+  test("an empty key from a provider that does not own the key keeps the owner's key", async () => {
+    const { deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake", apiKey: KEY });
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", apiKey: "" });
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")).toMatchObject({ hasKey: true });
+  });
+
+  test("pluginId is empty while no provider row is stored", async () => {
+    const core = await createCore(setup({ extraProviders: [LOCAL] }).deps);
+    expect((await core.getProviderSettings()).pluginId).toBe("");
+  });
+
+  test("restoreSnapshot keeps this machine's key owner", async () => {
+    const { repo, deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", apiKey: KEY });
+    (repo as Repository).swapFrom = async (_path, fixup, afterValidated) => {
+      await afterValidated?.();
+      await repo.write(async (tx) => {
+        await tx.put("settings", { id: "providerKeyOwner", value: "llm.fake" });
+        await fixup(tx);
+      });
+      return { safetyPath: "/safe.db" };
+    };
+    await core.restoreSnapshot("selected.db");
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: true });
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")).toMatchObject({ hasKey: false });
+  });
+
+  test("restoreSnapshot assigns the key to the provider active before the restore when no owner is recorded", async () => {
+    const { repo, deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake" });
+    deps.secrets.set(KEY);
+    (repo as Repository).swapFrom = async (_path, fixup, afterValidated) => {
+      await afterValidated?.();
+      await repo.write(async (tx) => {
+        await tx.put("settings", { id: "providerKeyOwner", value: "llm.other" });
+        await fixup(tx);
+      });
+      return { safetyPath: "/safe.db" };
+    };
+    await core.restoreSnapshot("selected.db");
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")).toMatchObject({ hasKey: true });
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: false });
+  });
+
+  test("retryFailed ends the quota hold", async () => {
+    const connector = createFakeConnector({
+      sessions: [{ externalId: "e1", projectPath: "/work/a", title: "Demo", lastActivityAt: NOW_ISO, sizeBytes: 10, locator: "loc1" }],
+      data: {
+        loc1: {
+          messages: [
+            { externalId: "m1", role: "user", order: 0, text: "We picked the zebrafish tank for the lab", eventAt: NOW_ISO },
+            { externalId: "m2", role: "assistant", order: 1, text: "Agreed, the tank is ready", eventAt: NOW_ISO },
+          ],
+        },
+      },
+    });
+    const provider = createFakeProvider({ error: new SbError({ code: "quota_exceeded", message: "", retryable: true }) });
+    const { deps } = setup({ connector, provider });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY });
+    await core.runSync();
+    const [project] = await core.listProjects();
+    if (!project) throw new Error("sync created no project");
+    await core.updateProjectSelection(project.id, { selected: true, importFrom: null, exclusions: [] });
+    await core.runSync();
+    for (let i = 0; i < 10; i++) await core.tick();
+    expect(provider.calls).toBe(1);
+    expect((await core.getStatus()).blockedCount).toBe(1);
+    await core.retryFailed();
+    await core.tick();
+    expect(provider.calls).toBe(2);
+  });
+
+  test("a larger request size merges pending chunks on save, a smaller one does not", async () => {
+    const { repo, deps } = setup();
+    const core = await createCore(deps);
+    await repo.write(async (tx) => {
+      await tx.put("projects", project("p1", "/work/a", "src1"));
+      await tx.put("sessions", session("s1", "p1"));
+      await tx.put("messages", message("m1", "s1", 0, "0123456789"));
+      await tx.put("messages", message("m2", "s1", 1, "0123456789"));
+      await tx.put("chunks", chunk("c1", "s1", ["m1"]));
+      await tx.put("chunks", chunk("c2", "s1", ["m2"]));
+      await tx.put("jobs", newJob("card", "card:c1", { chunkId: "c1", sessionId: "s1" }, "p1", NOW_ISO));
+      await tx.put("jobs", newJob("card", "card:c2", { chunkId: "c2", sessionId: "s1" }, "p1", NOW_ISO));
+    });
+    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY, maxInputChars: 1000 });
+    expect((await repo.dump()).chunks).toHaveLength(2);
+    await core.saveProviderSettings({ ...SETTINGS, maxInputChars: 4000 });
+    expect((await repo.dump()).chunks).toHaveLength(1);
+    await core.saveProviderSettings({ ...SETTINGS, maxInputChars: 2000 });
+    expect((await repo.dump()).chunks).toHaveLength(1);
+  });
+});
+

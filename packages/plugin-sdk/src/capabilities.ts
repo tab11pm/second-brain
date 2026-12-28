@@ -59,9 +59,10 @@ export interface ConnectorCapability {
 export interface ProviderConfig {
   baseUrl: string;
   model: string;
-  apiKey: string;
+  apiKey: string; // "" when the provider's auth is "none"
   timeoutMs: number;
   maxInputChars: number;
+  executablePath?: string; // set only by providers that run a local program
 }
 
 export interface GenerateResult {
@@ -70,6 +71,8 @@ export interface GenerateResult {
 }
 
 export interface LlmProviderCapability {
+  auth?: "api-key" | "none"; // "api-key" by default; "none" providers need no key, URL or model
+  defaults?: { timeoutMs: number; maxInputChars: number }; // used for a provider's first saved settings
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
   generate(
     ctx: PluginContext,

@@ -1,6 +1,6 @@
 import semver from "semver";
 
-export const HOST_API_VERSION = "1.1.0";
+export const HOST_API_VERSION = "1.2.0";
 
 export type CompatibilityResult =
   | { ok: true }

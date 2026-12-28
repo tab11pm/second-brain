@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { createCore } from "../create-core";
+import { createFakeProvider } from "../testing/fake-provider";
 import { newJob } from "../import/schedule";
 import { KEY, NOW_ISO, SETTINGS, atom, card, chunk, manifest, message, project, session, setup } from "../testing/core-fixtures";
+import { definePlugin } from "@second-brain/plugin-sdk";
+
+const OTHER = definePlugin({ manifest: manifest("llm.other", "llm-provider"), llmProvider: createFakeProvider() });
 
 async function seeded() {
   const { repo, deps } = setup();
@@ -94,5 +98,46 @@ describe("createBackup and restoreBackup", () => {
     const { missingPlugins } = await fresh.restoreBackup(backup.content);
     expect(missingPlugins).toEqual(["ghost.plugin"]);
     expect((await fresh.listPlugins()).find((p) => p.id === "ghost.plugin")).toMatchObject({ state: "missing" });
+  });
+});
+
+describe("restoreBackup and provider rows", () => {
+  test("restore drops the executable path of every provider row", async () => {
+    const { deps } = setup();
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, apiKey: KEY, executablePath: "/usr/bin/codex" });
+    const file = await core.createBackup();
+    const fresh = setup();
+    await (await createCore(fresh.deps)).restoreBackup(file.content);
+    const rows = (await fresh.repo.dump()).settings.filter((row) => row.id === "provider" || row.id.startsWith("provider:"));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.value).toMatchObject({ executablePath: "" });
+  });
+});
+
+describe("restoreBackup and the key owner", () => {
+  test("restore keeps this machine's key owner", async () => {
+    const { deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake", apiKey: KEY });
+    const file = await core.createBackup();
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", apiKey: KEY });
+    await core.restoreBackup(file.content);
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: true });
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")).toMatchObject({ hasKey: false });
+  });
+
+  test("restore without a local owner assigns the key to the provider active before the restore", async () => {
+    const source = setup({ extraProviders: [OTHER] });
+    const sourceCore = await createCore(source.deps);
+    await sourceCore.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", apiKey: KEY });
+    const file = await sourceCore.createBackup();
+    const { deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake" });
+    deps.secrets.set(KEY);
+    await core.restoreBackup(file.content);
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.fake")).toMatchObject({ hasKey: true });
+    expect((await core.getProviderSettings()).providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: false });
   });
 });

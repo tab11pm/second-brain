@@ -80,7 +80,7 @@ export interface JobDto {
   state: JobState;
   attempts: number;
   nextAttemptAt: string | null;
-  blockedReason: "provider_not_configured" | "budget_exhausted" | null;
+  blockedReason: "provider_not_configured" | "budget_exhausted" | "quota_exhausted" | null;
   error: SerializedError | null;
   projectId: string;
   createdAt: string;
@@ -225,8 +225,10 @@ export interface Tariff {
 }
 
 export interface ProviderSettingsInput {
+  pluginId?: string; // omitted = the active provider
   baseUrl: string;
   model: string;
+  executablePath?: string;
   apiKey?: string; // omitted = keep the in-memory key
   timeoutMs: number;
   maxInputChars: number;
@@ -234,11 +236,28 @@ export interface ProviderSettingsInput {
   tariff: Tariff | null;
 }
 
+export interface ProviderOptionDto {
+  id: string;
+  name: string;
+  auth: "api-key" | "none";
+  hasKey: boolean;
+  settings: {
+    baseUrl: string;
+    model: string;
+    executablePath: string;
+    timeoutMs: number;
+    maxInputChars: number;
+    tokenLimit: number | null;
+    tariff: Tariff | null;
+  };
+}
+
 // Never contains the key.
 export interface ProviderSettingsDto {
   pluginId: string;
   baseUrl: string;
   model: string;
+  executablePath: string;
   hasKey: boolean;
   // Where the key is kept: the OS keyring, or only in memory until the app exits.
   keyStorage: "system" | "memory";
@@ -247,6 +266,7 @@ export interface ProviderSettingsDto {
   tokenLimit: number | null;
   tariff: Tariff | null;
   configured: boolean;
+  providers: ProviderOptionDto[];
 }
 
 export interface UsageSummary {

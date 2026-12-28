@@ -1,7 +1,7 @@
-import { toSerializedError } from "@second-brain/plugin-sdk";
+import { SbError, toSerializedError } from "@second-brain/plugin-sdk";
 import type { Repository } from "../repository";
 import type { JobRow } from "../rows";
-import { startBlockedReason, transition } from "./machine";
+import { QUOTA_HOLD_MS, startBlockedReason, transition, type JobEvent } from "./machine";
 
 const LEASE_MS = 60_000;
 
@@ -26,7 +26,10 @@ export interface Runner {
   cancelRunning(): void;
   quiesce(): Promise<void>;
   resume(): void;
+  clearQuotaHold(): void;
 }
+
+const quotaExceeded = (e: unknown) => e instanceof SbError && e.code === "quota_exceeded";
 
 interface Lane {
   inFlight: Promise<void> | null;
@@ -50,6 +53,9 @@ export function createRunner(o: RunnerOptions): Runner {
     card: { inFlight: null, cancelling: Promise.resolve() },
   };
   let suspended = false;
+  // Kept in memory on purpose: after a restart the card lane may try once more.
+  let quotaHoldUntil: number | null = null;
+  const quotaHeld = () => quotaHoldUntil !== null && o.now().getTime() < quotaHoldUntil;
 
   // One pass of one lane: its own leases and retries, then its own queued jobs within its concurrency limit.
   async function run(type: JobType): Promise<void> {
@@ -76,16 +82,17 @@ export function createRunner(o: RunnerOptions): Runner {
     if (suspended || env.paused) return;
 
     // Starts queued jobs of this lane in createdAt order. Blocked jobs keep their attempts.
+    const blockEnv = { ...env, quotaHeld: quotaHeld() };
     const { started, blocked } = await repo.write(async (tx) => {
       let busy = (await tx.all("jobs", { state: "running", type })).length;
-      const queued = busy < concurrency[type] ? await tx.all("jobs", { state: "queued", type }) : [];
+      const queued = await tx.all("jobs", { state: "queued", type });
       queued.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
       const started: JobRow[] = [];
       const blocked: JobRow[] = [];
       for (const job of queued) {
-        if (busy >= concurrency[type]) continue;
-        const reason = startBlockedReason(job, env);
-        if (reason) {
+        const reason = startBlockedReason(job, blockEnv);
+        // A reason that no longer holds (a lifted hold, a new budget) is cleared in the same write.
+        if (reason || busy >= concurrency[type]) {
           if (job.blockedReason !== reason) {
             const next = { ...job, blockedReason: reason };
             await tx.put("jobs", next);
@@ -123,6 +130,10 @@ export function createRunner(o: RunnerOptions): Runner {
     // Waits for this lane's cancel writes so they land before the settle writes below.
     await lane.cancelling;
 
+    // The hold starts even when the job was cancelled meanwhile; only the job's own state is left alone.
+    if (type === "card" && results.some((r) => r.status === "rejected" && quotaExceeded(r.reason))) {
+      quotaHoldUntil = o.now().getTime() + QUOTA_HOLD_MS;
+    }
     // A job cancelled while it ran is already in its final state, so only running jobs are settled.
     const settled = await repo.write(async (tx) => {
       const out: JobRow[] = [];
@@ -130,10 +141,12 @@ export function createRunner(o: RunnerOptions): Runner {
         const current = await tx.get("jobs", job.id);
         if (current?.state !== "running") continue;
         const outcome = results[i]!;
-        const event =
+        const event: JobEvent =
           outcome.status === "fulfilled"
-            ? { type: "succeed" as const }
-            : { type: "fail" as const, error: toSerializedError(outcome.reason) };
+            ? { type: "succeed" }
+            : quotaExceeded(outcome.reason)
+              ? { type: "quotaHold" }
+              : { type: "fail", error: toSerializedError(outcome.reason) };
         const next = transition(current, event, o.now());
         await tx.put("jobs", next);
         out.push(next);
@@ -194,6 +207,9 @@ export function createRunner(o: RunnerOptions): Runner {
     },
     resume() {
       suspended = false;
+    },
+    clearQuotaHold() {
+      quotaHoldUntil = null;
     },
   };
 }

@@ -8,7 +8,7 @@ import {
 } from "@second-brain/plugin-sdk";
 import { DEFAULT_MAX_INPUT_CHARS } from "../import/import-session";
 import type { Repository } from "../repository";
-import type { UsageRow } from "../rows";
+import type { SettingRow, UsageRow } from "../rows";
 
 export interface EnabledEntry {
   id: string;
@@ -22,26 +22,33 @@ export interface ActiveProvider {
   config: ProviderConfig;
 }
 
-// Null until the provider is enabled and has a base URL, a model and a key in memory (providerConfigured).
+// Null until the provider is enabled and has what its auth needs in memory (providerConfigured).
 export function resolveProvider(
   row: ProviderSettingsRow | undefined,
   entry: EnabledEntry | undefined,
   apiKey: string | null,
 ): ActiveProvider | null {
   const provider = entry?.module.llmProvider;
-  if (!entry || !provider || !row?.baseUrl || !row.model || !apiKey) return null;
-  return {
-    provider,
-    ctx: entry.ctx,
-    config: { baseUrl: row.baseUrl, model: row.model, apiKey, timeoutMs: row.timeoutMs, maxInputChars: row.maxInputChars },
-  };
+  if (!entry || !provider || !row) return null;
+  const shared = { timeoutMs: row.timeoutMs, maxInputChars: row.maxInputChars, executablePath: row.executablePath };
+  if (provider.auth === "none") {
+    // A row saved for another provider must not configure this one.
+    if (row.pluginId !== entry.id) return null;
+    return { provider, ctx: entry.ctx, config: { ...shared, baseUrl: row.baseUrl, model: row.model, apiKey: "" } };
+  }
+  if (!row.baseUrl || !row.model || !apiKey) return null;
+  return { provider, ctx: entry.ctx, config: { ...shared, baseUrl: row.baseUrl, model: row.model, apiKey } };
 }
 
-// Stored under settings "provider". The key is not part of it (LLM-07).
-export type ProviderSettingsRow = Omit<ProviderSettingsInput, "apiKey"> & { pluginId: string };
+// Stored under settings "provider" (the active one) and "provider:<id>" (each provider's last row). The key is not part of it (LLM-07).
+export type ProviderSettingsRow = Omit<ProviderSettingsInput, "apiKey" | "pluginId" | "executablePath"> & {
+  pluginId: string;
+  executablePath: string;
+};
 
 export const PROVIDER_DEFAULTS: ProviderSettingsRow = {
   pluginId: "",
+  executablePath: "",
   baseUrl: "",
   model: "",
   timeoutMs: 30_000,
@@ -50,23 +57,42 @@ export const PROVIDER_DEFAULTS: ProviderSettingsRow = {
   tariff: null,
 };
 
-export async function readProviderRow(repo: Repository): Promise<ProviderSettingsRow | undefined> {
-  const row = await repo.read((tx) => tx.get("settings", "provider"));
+export const providerRowId = (pluginId: string) => `provider:${pluginId}`;
+
+export async function readProviderRow(repo: Repository, id = "provider"): Promise<ProviderSettingsRow | undefined> {
+  const row = await repo.read((tx) => tx.get("settings", id));
   return row?.value as ProviderSettingsRow | undefined;
 }
 
+// The plugin whose key is in the secrets store; null when none is recorded yet.
+export async function readKeyOwner(repo: Repository): Promise<string | null> {
+  const row = await repo.read((tx) => tx.get("settings", "providerKeyOwner"));
+  return (row?.value as string | undefined) ?? null;
+}
+
+// A backup or snapshot may come from another machine, where the stored path is not ours to run.
+export function withoutExecutablePath(row: SettingRow): SettingRow {
+  if (row.id !== "provider" && !row.id.startsWith("provider:")) return row;
+  return { ...row, value: { ...(row.value as object), executablePath: "" } };
+}
+
 // The settings come from the UI, so they are checked here before anything is stored.
-export function validateProviderSettings(s: ProviderSettingsInput): void {
+export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-key" | "none"): void {
+  const executablePath = s.executablePath ?? "";
   const ok =
-    s.baseUrl.trim() !== "" &&
-    s.model.trim() !== "" &&
+    (auth === "none" || (s.baseUrl.trim() !== "" && s.model.trim() !== "")) &&
     Number.isFinite(s.timeoutMs) &&
     s.timeoutMs > 0 &&
     Number.isFinite(s.maxInputChars) &&
     s.maxInputChars >= 200 &&
-    (s.tokenLimit === null || (Number.isFinite(s.tokenLimit) && s.tokenLimit > 0));
+    (s.tokenLimit === null || (Number.isFinite(s.tokenLimit) && s.tokenLimit > 0)) &&
+    // The stored path is later run as a child process, so only a Codex executable is accepted.
+    (executablePath === "" || (ABSOLUTE_PATH.test(executablePath) && CODEX_FILE.test(executablePath)));
   if (!ok) throw new SbError({ code: "invalid_settings", message: "Настройки провайдера некорректны", retryable: false });
 }
+
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
+const CODEX_FILE = /[\\/]codex(\.exe)?$/;
 
 // Built field by field so the key can never end up in the stored row.
 export function toProviderRow(s: ProviderSettingsInput, pluginId: string): ProviderSettingsRow {
@@ -74,6 +100,7 @@ export function toProviderRow(s: ProviderSettingsInput, pluginId: string): Provi
     pluginId,
     baseUrl: s.baseUrl,
     model: s.model,
+    executablePath: s.executablePath ?? "",
     timeoutMs: s.timeoutMs,
     maxInputChars: s.maxInputChars,
     tokenLimit: s.tokenLimit,
