@@ -197,6 +197,8 @@ export async function runMcpBridge(
     }
     if (Buffer.byteLength(buffer) > MAX_FRAME) throw new Error("MCP frame too large");
   }
+  // Pipes are written asynchronously; the caller may exit the process as soon as this resolves.
+  await new Promise<void>((resolve) => output.write("", () => resolve()));
 }
 
 async function handleMcpMessage(line: string, socketPath: string): Promise<unknown | null> {
@@ -278,7 +280,8 @@ export function request(socket: Socket, message: unknown): Promise<unknown> {
     socket.once("close", () => {
       if (!settled) fail(Object.assign(new Error(CORE_UNAVAILABLE), { code: "core_unavailable" }));
     });
-    socket.end(`${JSON.stringify(message)}\n`);
+    // Not end(): Windows closes a named pipe that was half-closed, so a slower answer would be lost.
+    socket.write(`${JSON.stringify(message)}\n`);
   });
 }
 
