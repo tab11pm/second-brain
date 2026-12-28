@@ -580,4 +580,99 @@ describe("independent lanes", () => {
     expect(finished).toBe(true);
     expect((await repo.dump()).jobs.map((j) => j.state).sort()).toEqual(["cancelled", "cancelled", "cancelled"]);
   });
+
+  test("a lower card limit cancels nothing and starts no card until fewer than the limit run", async () => {
+    const repo = await setup([1, 2, 3, 4].map((n) => job(`c${n}`, "card", `2026-11-11T09:0${n}:00.000Z`)));
+    const gates = new Map(["c1", "c2", "c3", "c4"].map((id) => [id, gate()]));
+    const started: string[] = [];
+    const aborted: string[] = [];
+    let limit = 3;
+    const r = createRunner({
+      repo,
+      now: () => NOW,
+      concurrency: { import: 1, card: 3 },
+      handlers: {
+        import: async () => {},
+        card: async (j, signal) => {
+          started.push(j.id);
+          await gates.get(j.id)!.wait;
+          if (signal.aborted) aborted.push(j.id);
+        },
+      },
+      onChange: () => {},
+      env: async () => ({ ...READY, cardConcurrency: limit }),
+    });
+    const stateOf = async (id: string) => (await repo.dump()).jobs.find((j) => j.id === id)?.state;
+
+    const first = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1", "c2", "c3"]));
+    limit = 1;
+    gates.get("c1")!.open();
+    await vi.waitFor(async () => expect(await stateOf("c1")).toBe("succeeded"));
+
+    // c2 and c3 still run above the new limit: nothing new starts, and the tick waits for both.
+    const second = r.tick("card");
+    let secondDone = false;
+    void second.then(() => {
+      secondDone = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(started).toEqual(["c1", "c2", "c3"]);
+    gates.get("c2")!.open();
+    await vi.waitFor(async () => expect(await stateOf("c2")).toBe("succeeded"));
+    expect(secondDone).toBe(false);
+
+    const third = r.tick("card");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(started).toEqual(["c1", "c2", "c3"]);
+    gates.get("c3")!.open();
+    await Promise.all([first, second, third]);
+    expect(aborted).toEqual([]);
+
+    const fourth = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1", "c2", "c3", "c4"]));
+    gates.get("c4")!.open();
+    await fourth;
+  });
+
+  test("a higher card limit takes effect at the next passes, once a running card finishes", async () => {
+    const repo = await setup([1, 2, 3, 4].map((n) => job(`c${n}`, "card", `2026-11-11T09:0${n}:00.000Z`)));
+    const gates = new Map(["c1", "c2", "c3", "c4"].map((id) => [id, gate()]));
+    const started: string[] = [];
+    const running = new Set<string>();
+    let limit = 1;
+    const r = createRunner({
+      repo,
+      now: () => NOW,
+      concurrency: { import: 1, card: 1 },
+      handlers: {
+        import: async () => {},
+        card: async (j) => {
+          started.push(j.id);
+          running.add(j.id);
+          await gates.get(j.id)!.wait;
+          running.delete(j.id);
+        },
+      },
+      onChange: () => {},
+      env: async () => ({ ...READY, cardConcurrency: limit }),
+    });
+
+    const first = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1"]));
+    limit = 3;
+    gates.get("c1")!.open();
+    await first;
+
+    const second = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1", "c2"]));
+    const third = r.tick("card");
+    await vi.waitFor(() => expect(started).toHaveLength(4));
+    expect(running).toEqual(new Set(["c2", "c3", "c4"]));
+
+    gates.get("c2")!.open();
+    gates.get("c3")!.open();
+    gates.get("c4")!.open();
+    await Promise.all([second, third]);
+  });
 });

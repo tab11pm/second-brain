@@ -21,6 +21,7 @@ const SETTINGS: ProviderSettingsDto = {
   keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 8000,
+  parallelRequests: 3,
   tokenLimit: null,
   tariff: null,
   configured: false,

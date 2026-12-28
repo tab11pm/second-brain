@@ -80,6 +80,7 @@ interface FormState {
   model: string;
   timeoutMs: string;
   maxInputChars: string;
+  parallelRequests: string;
   tokenLimit: string;
   inputPrice: string;
   outputPrice: string;
@@ -97,6 +98,7 @@ function formFrom(s: Settings, demo: boolean): FormState {
     executablePath: s.executablePath,
     timeoutMs: String(s.timeoutMs),
     maxInputChars: String(s.maxInputChars),
+    parallelRequests: String(s.parallelRequests),
     tokenLimit: s.tokenLimit === null ? "" : String(s.tokenLimit),
     inputPrice: s.tariff ? String(s.tariff.inputPer1M) : "",
     outputPrice: s.tariff ? String(s.tariff.outputPer1M) : "",
@@ -122,6 +124,7 @@ function toInput(f: FormState, apiKey: string, t: Target): ProviderSettingsInput
     ...(t.none ? { executablePath: f.executablePath } : apiKey === "" ? {} : { apiKey }),
     timeoutMs: Number(f.timeoutMs),
     maxInputChars: Number(f.maxInputChars),
+    parallelRequests: Number(f.parallelRequests),
     tokenLimit: f.tokenLimit === "" ? null : Number(f.tokenLimit),
     tariff: !t.none && priced
       ? { inputPer1M: Number(f.inputPrice), outputPer1M: Number(f.outputPrice), currency: f.currency.trim() }
@@ -407,6 +410,13 @@ function ProviderFields({
             )}
             <NumberField id={`${id}-timeout`} label={ru["provider.timeout"]} value={form.timeoutMs} onChange={field("timeoutMs")} />
             <NumberField id={`${id}-maxInput`} label={ru["provider.maxInput"]} value={form.maxInputChars} onChange={field("maxInputChars")} />
+            <NumberField
+              id={`${id}-parallel`}
+              label={ru["provider.parallel"]}
+              hint={ru["provider.parallel.hint"]}
+              value={form.parallelRequests}
+              onChange={field("parallelRequests")}
+            />
             {!none && (
               <fieldset className="border-t border-border pt-5">
                 <legend className="text-sm font-semibold">{ru["provider.tariff.title"]}</legend>
