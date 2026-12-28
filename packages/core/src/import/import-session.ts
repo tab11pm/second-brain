@@ -9,7 +9,7 @@ import { maskSecrets } from "../prep/mask";
 import { CHUNKING_VERSION, chunkMessages, type ChunkRef } from "../prep/chunk";
 import type { Repository } from "../repository";
 import type { ChunkRow, JobRow, MessageRow, SessionRow } from "../rows";
-import { hasOpenJob, newJob } from "./schedule";
+import { hasOpenJob, newJob, stampOf } from "./schedule";
 
 export const DEFAULT_MAX_INPUT_CHARS = 2000;
 
@@ -30,6 +30,8 @@ export async function importSession(
   }));
   if (!loaded.session) return;
   const maxChars = maxInputChars(loaded.settings?.value);
+  // The stamp known now: a file that grows during this import differs from it at the next sync and is read again.
+  const startedStamp = stampOf(loaded.session);
 
   let session = loaded.session;
   let hasMore = true;
@@ -60,11 +62,13 @@ export async function importSession(
         if (await hasOpenJob(tx, key)) continue;
         await tx.put("jobs", newJob("card", key, { chunkId, sessionId }, row.projectId, at));
       }
+      // The last page marks the import finished, in the same write as its cursor.
       await tx.put("sessions", {
         ...row,
         cursor: page.cursor,
         processedThroughOrder: plan.processedThroughOrder,
         issue: page.issues[0] ?? null,
+        ...(page.hasMore ? {} : { importedStamp: startedStamp }),
       });
     });
 

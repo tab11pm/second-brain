@@ -1,3 +1,8 @@
+/// <reference types="node" />
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { FsEntry, ReadonlyFs } from "@second-brain/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import { createMemoryContext, runConnectorContract } from "@second-brain/plugin-sdk/testing";
 import plugin from "./index";
@@ -120,5 +125,59 @@ describe("claude-code connector", () => {
     expect(oversized.hasMore).toBe(false);
     expect(cursorOffset(oversized.cursor)).toBeGreaterThan(0);
     expect(oversized.issues.some((issue) => issue.kind === "oversized_record")).toBe(true);
+  });
+});
+
+// Real files in a temporary folder: the stamp must follow size and mtime on disk.
+function realFs(): ReadonlyFs {
+  return {
+    async list(dir: string): Promise<FsEntry[]> {
+      const entries = await readdir(dir, { withFileTypes: true });
+      return Promise.all(entries.map(async (e): Promise<FsEntry> => {
+        const path = join(dir, e.name);
+        const s = await stat(path);
+        return { path, kind: e.isDirectory() ? "dir" : "file", size: s.size, mtime: s.mtime.toISOString() };
+      }));
+    },
+    async stat(path: string): Promise<FsEntry | null> {
+      try {
+        const s = await stat(path);
+        return { path, kind: s.isDirectory() ? "dir" : "file", size: s.size, mtime: s.mtime.toISOString() };
+      } catch {
+        return null;
+      }
+    },
+    async readText(path: string, range: { start?: number; end?: number } = {}): Promise<string> {
+      return (await readFile(path, "utf8")).slice(range.start, range.end);
+    },
+  };
+}
+
+describe("session stamps on disk", () => {
+  it("discover stamps size and mtime, and a grown or re-dated file gets a new stamp", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "claude-code-stamp-"));
+    try {
+      const root = join(dir, "projects/-work-a");
+      const file = join(root, "u1.jsonl");
+      await mkdir(root, { recursive: true });
+      await writeFile(file, jsonl({ type: "user", uuid: "u1", sessionId: "u1", cwd: "/work/a", timestamp: "2026-11-10T09:01:00.000Z", message: { content: "hi" } }));
+      const ctx = { ...createMemoryContext("claude-code", {}).ctx, fs: realFs() };
+
+      const [first] = await connector.discover(ctx, root);
+      const size = (await stat(file)).size;
+      expect(first?.stamp).toBe(`${size}|${(await stat(file)).mtime.toISOString()}`);
+
+      await appendFile(file, jsonl({ type: "assistant", uuid: "u2", sessionId: "u1", cwd: "/work/a", timestamp: "2026-11-10T09:02:00.000Z", message: { content: "ok" } }));
+      const [grown] = await connector.discover(ctx, root);
+      expect(grown?.stamp).not.toBe(first?.stamp);
+
+      const later = new Date("2030-01-01T00:00:00.000Z");
+      await utimes(file, later, later);
+      const [redated] = await connector.discover(ctx, root);
+      expect(redated?.stamp).not.toBe(grown?.stamp);
+      expect(redated?.stamp).toBe(`${(await stat(file)).size}|${later.toISOString()}`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

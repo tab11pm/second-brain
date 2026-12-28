@@ -49,10 +49,10 @@ async function syncOnce(repo: Repository, conn: FakeConnector): Promise<void> {
   }
 }
 
-// Moves every session cursor back to the start, as a full re-read of the source would.
+// Moves every session back to the start and marks it not imported, as a rescan does: a full re-read of the source.
 async function rewind(repo: Repository): Promise<void> {
   await repo.write(async (tx) => {
-    for (const s of await tx.all("sessions")) await tx.put("sessions", { ...s, cursor: null });
+    for (const s of await tx.all("sessions")) await tx.put("sessions", { ...s, cursor: null, importedStamp: null });
   });
 }
 

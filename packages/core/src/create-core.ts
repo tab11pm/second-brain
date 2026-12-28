@@ -167,6 +167,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
           },
           errorJobs: [...(await tx.all("jobs", { state: "failed" })), ...(await tx.all("jobs", { state: "retry_wait" }))],
           importJobs: await tx.all("jobs", { type: "import", state: "succeeded" }),
+          sourceSuccessAt: (await tx.all("sources")).map((source) => source.lastSuccessAt),
         };
       });
       return buildStatus(snap, { paused: await readPaused(repo), providerConfigured: (await activeProvider()) !== null });
