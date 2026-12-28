@@ -83,7 +83,7 @@ const connector: ConnectorCapability = {
         try {
           const head = parseCodexHead(await readFirstLine(ctx, file.path));
           if (!head) continue;
-          sessions.push({ externalId: head.id, projectPath: head.cwd, title: null, lastActivityAt: head.startedAt, sizeBytes: file.size, locator: file.path });
+          sessions.push({ externalId: head.id, projectPath: head.cwd, title: null, lastActivityAt: head.startedAt, sizeBytes: file.size, stamp: `${file.size}|${file.mtime}`, locator: file.path });
         } catch { /* An unreadable session must not hide other projects. */ }
       }
     };
@@ -93,7 +93,7 @@ const connector: ConnectorCapability = {
         if (item.kind === "file" && item.path.endsWith(".jsonl")) {
           try {
             const head = parseCodexHead(await readFirstLine(ctx, item.path));
-            if (head) sessions.push({ externalId: head.id, projectPath: head.cwd, title: null, lastActivityAt: head.startedAt, sizeBytes: item.size, locator: item.path });
+            if (head) sessions.push({ externalId: head.id, projectPath: head.cwd, title: null, lastActivityAt: head.startedAt, sizeBytes: item.size, stamp: `${item.size}|${item.mtime}`, locator: item.path });
           } catch { /* Continue discovery after individual file errors. */ }
         } else if (item.kind === "dir") await visit(item.path);
       }

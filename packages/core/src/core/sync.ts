@@ -15,7 +15,8 @@ export async function syncSources(
     await repo.write(async (tx) => {
       for (const session of await tx.all("sessions")) {
         if (opts.sourceId === undefined || session.sourceId === opts.sourceId) {
-          await tx.put("sessions", { ...session, cursor: null });
+          // A rescan imports the session again even when nothing changed.
+          await tx.put("sessions", { ...session, cursor: null, importedStamp: null });
         }
       }
     });

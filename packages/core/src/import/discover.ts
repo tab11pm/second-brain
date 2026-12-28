@@ -1,6 +1,7 @@
 import type { ConnectorCapability, DiscoveredSession, PluginContext } from "@second-brain/plugin-sdk";
 import type { Repository } from "../repository";
 import type { ProjectRow, SessionRow, SourceRow } from "../rows";
+import { stampOf } from "./schedule";
 
 // Reads headers only: message bodies are fetched later by importSession.
 export async function discoverSource(
@@ -84,7 +85,7 @@ export async function discoverSource(
 }
 
 function sessionFields(d: DiscoveredSession) {
-  return { title: d.title, locator: d.locator, lastActivityAt: d.lastActivityAt, sizeBytes: d.sizeBytes };
+  return { title: d.title, locator: d.locator, lastActivityAt: d.lastActivityAt, sizeBytes: d.sizeBytes, stamp: stampOf(d) };
 }
 
 function newProject(sourceId: string, projectPath: string, at: string): ProjectRow {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { runRepositoryContract } from "@second-brain/core/testing";
+import { runImportSyncContract, runRepositoryContract } from "@second-brain/core/testing";
 import { createSqliteRepository } from "./sqlite-repository";
 import { openDatabase } from "./migrations";
 
@@ -27,6 +27,7 @@ afterEach(async () => {
 });
 
 runRepositoryContract("sqlite repository", database);
+runImportSyncContract("sqlite repository", database);
 
 test("failed writes release the queue and reads wait for a write snapshot", async () => {
   const repo = await database();

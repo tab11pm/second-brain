@@ -11,6 +11,7 @@ export interface StatusSnapshot {
   counts: { projects: number; sessions: number; messages: number; cards: number };
   errorJobs: JobRow[]; // failed and retry_wait
   importJobs: JobRow[]; // import jobs in state succeeded
+  sourceSuccessAt: (string | null)[]; // sources.lastSuccessAt: a sync that finds nothing new still counts
 }
 
 // JOB-05: counts by state, blocked jobs, the last successful import and the latest five failures.
@@ -24,7 +25,8 @@ export function buildStatus(
     )
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
-  const lastImportAt = snap.importJobs.reduce<string | null>((best, j) => (best === null || j.updatedAt > best ? j.updatedAt : best), null);
+  const times = [...snap.importJobs.map((j) => j.updatedAt), ...snap.sourceSuccessAt.filter((t): t is string => t !== null)];
+  const lastImportAt = times.reduce<string | null>((best, t) => (best === null || t > best ? t : best), null);
   return {
     paused: env.paused,
     providerConfigured: env.providerConfigured,

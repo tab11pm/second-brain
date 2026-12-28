@@ -87,7 +87,7 @@ const connector: ConnectorCapability = {
               } catch { /* Ignore incomplete lines during lightweight discovery. */ }
             }
           }
-          if (head) sessions.push({ externalId: head.id, projectPath: head.cwd, title, lastActivityAt: activity ?? head.startedAt, sizeBytes: file.size, locator: file.path });
+          if (head) sessions.push({ externalId: head.id, projectPath: head.cwd, title, lastActivityAt: activity ?? head.startedAt, sizeBytes: file.size, stamp: `${file.size}|${file.mtime}`, locator: file.path });
         } catch { /* A single inaccessible session does not block discovery. */ }
       }
     };

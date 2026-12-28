@@ -52,6 +52,10 @@ export interface SessionRow {
   issue: SourceIssue | null;
   processedThroughOrder: number;
   sizeBytes: number;
+  // What the source looked like at discovery (see stampOf). Missing on rows from before the field existed.
+  stamp?: string;
+  // The stamp current when the last import of this session started; set only when that import finished (ING-01).
+  importedStamp?: string | null;
 }
 
 export interface MessageRow {

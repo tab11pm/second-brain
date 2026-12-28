@@ -10,6 +10,8 @@ export interface DiscoveredSession {
   lastActivityAt: string | null;
   sizeBytes: number;
   modifiedAt?: string;
+  // Changes when the source may have changed (size and mtime of the file). Without it the core uses size and last activity.
+  stamp?: string;
   locator: string;
 }
 
