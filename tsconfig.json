@@ -8,6 +8,7 @@
     { "path": "./apps/desktop" },
     { "path": "./apps/desktop/electron" },
     { "path": "./plugins/codex" },
+    { "path": "./plugins/codex-provider" },
     { "path": "./plugins/claude-code" },
     { "path": "./plugins/openai-compatible" },
     { "path": "./plugins/dashboard" },
