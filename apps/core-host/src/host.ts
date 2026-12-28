@@ -119,7 +119,7 @@ export function runHost(
   let exited = false;
   let starting: Promise<void> | null = null;
   let live: Live | null = null;
-  // One loop per job lane, so a long card never holds up imports; the periodic sync has a loop of its own.
+  // One loop per job lane, so a long card never holds up imports or the other card slots; the periodic sync has a loop of its own.
   const laneTimers: Partial<Record<JobLane, ReturnType<typeof setTimeout>>> = {};
   const laneFlights: Record<JobLane, Promise<void>> = { import: Promise.resolve(), card: Promise.resolve() };
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -134,12 +134,9 @@ export function runHost(
 
   const schedule = (core: Core, lane: JobLane) => {
     laneTimers[lane] = setTimeout(() => {
-      laneFlights[lane] = core
-        .tick(lane)
-        .catch((e: unknown) => log(`tick ${lane} failed: ${toSerializedError(e).code}`))
-        .then(() => {
-          if (!stopped) schedule(core, lane);
-        });
+      laneFlights[lane] = core.tick(lane).catch((e: unknown) => log(`tick ${lane} failed: ${toSerializedError(e).code}`));
+      // Not after the tick: a free card slot must be filled while the other cards still run.
+      if (!stopped) schedule(core, lane);
     }, tickMs);
   };
 

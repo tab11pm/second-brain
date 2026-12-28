@@ -520,4 +520,64 @@ describe("independent lanes", () => {
     await r.tick("card");
     expect(card).toHaveBeenCalledTimes(1);
   });
+
+  test("a card tick starts one job per free slot, and a freed slot takes the next job", async () => {
+    const repo = await setup([1, 2, 3, 4, 5].map((n) => job(`c${n}`, "card", `2026-11-11T09:0${n}:00.000Z`)));
+    const gates = new Map(["c1", "c2", "c3", "c4"].map((id) => [id, gate()]));
+    const started: string[] = [];
+    const running = new Set<string>();
+    const r = runner(repo, {
+      concurrency: { import: 1, card: 3 },
+      handlers: {
+        import: async () => {},
+        card: async (j) => {
+          started.push(j.id);
+          running.add(j.id);
+          await gates.get(j.id)!.wait;
+          running.delete(j.id);
+        },
+      },
+    });
+
+    const first = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1", "c2", "c3"]));
+    expect(running.size).toBe(3);
+
+    gates.get("c1")!.open();
+    await vi.waitFor(async () => expect((await repo.dump()).jobs.find((j) => j.id === "c1")).toMatchObject({ state: "succeeded" }));
+    const second = r.tick("card");
+    await vi.waitFor(() => expect(started).toEqual(["c1", "c2", "c3", "c4"]));
+    expect(running).toEqual(new Set(["c2", "c3", "c4"]));
+
+    gates.get("c2")!.open();
+    gates.get("c3")!.open();
+    gates.get("c4")!.open();
+    await Promise.all([first, second]);
+  });
+
+  test("quiesce waits for every card running in a slot and leaves none running", async () => {
+    const repo = await setup([job("c1", "card"), job("c2", "card", "2026-11-11T09:01:00.000Z"), job("c3", "card", "2026-11-11T09:02:00.000Z")]);
+    const gates = new Map(["c1", "c2", "c3"].map((id) => [id, gate()]));
+    const r = runner(repo, {
+      concurrency: { import: 1, card: 3 },
+      handlers: { import: async () => {}, card: (j) => gates.get(j.id)!.wait },
+    });
+
+    const tick = r.tick("card");
+    await vi.waitFor(async () => expect((await repo.dump()).jobs.every((j) => j.state === "running")).toBe(true));
+
+    let finished = false;
+    const quiesce = r.quiesce().then(() => {
+      finished = true;
+    });
+    gates.get("c1")!.open();
+    gates.get("c2")!.open();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(finished).toBe(false);
+    gates.get("c3")!.open();
+    await Promise.all([tick, quiesce]);
+
+    expect(finished).toBe(true);
+    expect((await repo.dump()).jobs.map((j) => j.state).sort()).toEqual(["cancelled", "cancelled", "cancelled"]);
+  });
 });
