@@ -1,4 +1,5 @@
 import openaiCompatible from "@second-brain/plugin-openai-compatible";
+import codexProvider from "@second-brain/plugin-codex-provider";
 import { callMcpTool, createCore, type Core, type CoreDeps } from "@second-brain/core";
 import { toSerializedError, type ReadonlyFs } from "@second-brain/plugin-sdk";
 import { dirname, join, resolve } from "node:path";
@@ -32,10 +33,13 @@ const fs: ReadonlyFs = createRuntimeFs();
 const externalStates = new WeakMap<Core, { pluginsDir: string; candidates: PluginModule[] }>();
 const pendingPluginInspections = new Map<string, { folder: string; inspection: PluginFolderInspection; expiresAt: number }>();
 
+// Nothing here starts a process: Codex runs only after the user picks it for a card run.
+export const bundledPlugins = (): PluginModule[] => [openaiCompatible, codexProvider, ...createRuntimePlugins()];
+
 const defaultMakeCore = async (secrets: CoreDeps["secrets"], dataDir: string, safeMode = false) => {
   const db = openDatabase(join(dataDir, "second-brain.db"));
   try {
-    const bundled = [openaiCompatible, ...createRuntimePlugins()];
+    const bundled = bundledPlugins();
     const pluginsDir = join(dirname(dataDir), "plugins");
     const candidates = safeMode ? [] : await loadExternalPluginModules(pluginsDir, new Set(bundled.map((module) => module.manifest.id)));
     const core = await createCore({
@@ -269,7 +273,7 @@ export function runHost(
       void (async () => {
         try {
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(m.inspectionId)) throw new ExternalPluginError("plugin_inspection_invalid", "Не удалось проверить запрос установки");
-          const reserved = new Set([openaiCompatible, ...createRuntimePlugins()].map((module) => module.manifest.id));
+          const reserved = new Set(bundledPlugins().map((module) => module.manifest.id));
           const inspection = await inspectPluginFolder(m.path, reserved);
           if (inspection.compatibility !== "compatible") {
             io.send({ type: "plugin-inspect-result", requestId: m.requestId, ok: true, result: { manifest: { id: inspection.manifest.id, name: inspection.manifest.name, version: inspection.manifest.version, description: inspection.manifest.description, declaredAccess: inspection.manifest.declaredAccess ?? [] }, compatibility: inspection.compatibility, issues: ["Требуется неподдерживаемая версия API"] } });

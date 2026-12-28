@@ -8,7 +8,7 @@ const ID = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 const MAX_PACKAGE_BYTES = 100 * 1024 * 1024;
 const MAX_PACKAGE_ENTRIES = 10_000;
 const MAX_PACKAGE_DEPTH = 64;
-const RESERVED = new Set(["openai-compatible", "codex", "claude-code", "dashboard"]);
+const RESERVED = new Set(["openai-compatible", "codex-provider", "codex", "claude-code", "dashboard"]);
 
 export interface PluginFolderInspection {
   manifest: PluginManifest;

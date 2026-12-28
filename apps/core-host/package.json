@@ -11,6 +11,7 @@
   "dependencies": {
     "@second-brain/core": "*",
     "@second-brain/plugin-codex": "*",
+    "@second-brain/plugin-codex-provider": "*",
     "@second-brain/plugin-claude-code": "*",
     "@second-brain/plugin-openai-compatible": "*",
     "@second-brain/plugin-sdk": "*",
