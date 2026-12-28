@@ -16,12 +16,12 @@ export interface RunnerOptions {
     import: (j: JobRow, s: AbortSignal) => Promise<void>;
     card: (j: JobRow, s: AbortSignal) => Promise<void>;
   };
-  env: () => Promise<{ paused: boolean; providerConfigured: boolean; budgetExhausted: boolean }>;
+  env: () => Promise<{ paused: boolean; providerConfigured: boolean; budgetExhausted: boolean; cardConcurrency?: number }>;
   onChange: (jobId: string) => void;
 }
 
 export interface Runner {
-  // Without a type both lanes run and the call resolves when both are done.
+  // Without a type both lanes run; the call resolves when every job they are running is done.
   tick(type?: JobType): Promise<void>;
   cancelRunning(): void;
   quiesce(): Promise<void>;
@@ -33,7 +33,10 @@ export interface Runner {
 const quotaExceeded = (e: unknown) => toSerializedError(e).code === "quota_exceeded";
 
 interface Lane {
-  inFlight: Promise<void> | null;
+  // One entry per slot, grown when the limit rises; null while the slot is idle.
+  inFlight: (Promise<void> | null)[];
+  // How many slots may start a job; the card limit comes from the saved settings.
+  limit: number;
   // Cancel writes of this lane, each chained behind the previous one.
   cancelling: Promise<void>;
 }
@@ -50,15 +53,15 @@ export function createRunner(o: RunnerOptions): Runner {
   const concurrency = o.concurrency ?? { import: 1, card: 1 };
   const controllers = new Map<string, { type: JobType; controller: AbortController }>();
   const lanes: Record<JobType, Lane> = {
-    import: { inFlight: null, cancelling: Promise.resolve() },
-    card: { inFlight: null, cancelling: Promise.resolve() },
+    import: { inFlight: new Array<Promise<void> | null>(concurrency.import).fill(null), limit: concurrency.import, cancelling: Promise.resolve() },
+    card: { inFlight: new Array<Promise<void> | null>(concurrency.card).fill(null), limit: concurrency.card, cancelling: Promise.resolve() },
   };
   let suspended = false;
   // Kept in memory on purpose: after a restart the card lane may try once more.
   let quotaHoldUntil: number | null = null;
   const quotaHeld = () => quotaHoldUntil !== null && o.now().getTime() < quotaHoldUntil;
 
-  // One pass of one lane: its own leases and retries, then its own queued jobs within its concurrency limit.
+  // One pass of one lane: its own leases and retries, then at most one of its queued jobs, if it has a free slot.
   async function run(type: JobType): Promise<void> {
     const lane = lanes[type];
     // Expired leases and due retries. A job this runner is executing is never treated as expired.
@@ -80,9 +83,11 @@ export function createRunner(o: RunnerOptions): Runner {
     if (suspended) return;
 
     const env = await o.env();
+    // Read before the start check below, so this pass already uses the saved limit. Lowering it cancels nothing.
+    if (type === "card" && env.cardConcurrency !== undefined) lane.limit = env.cardConcurrency;
     if (suspended || env.paused) return;
 
-    // Starts queued jobs of this lane in createdAt order. Blocked jobs keep their attempts.
+    // Starts one queued job of this lane, in createdAt order. Blocked jobs keep their attempts.
     const blockEnv = { ...env, quotaHeld: quotaHeld() };
     const { started, blocked } = await repo.write(async (tx) => {
       let busy = (await tx.all("jobs", { state: "running", type })).length;
@@ -93,7 +98,8 @@ export function createRunner(o: RunnerOptions): Runner {
       for (const job of queued) {
         const reason = startBlockedReason(job, blockEnv);
         // A reason that no longer holds (a lifted hold, a new budget) is cleared in the same write.
-        if (reason || busy >= concurrency[type]) {
+        // One start per pass: the other free slots are filled by their own passes from tick.
+        if (reason || busy >= lane.limit || started.length > 0) {
           if (job.blockedReason !== reason) {
             const next = { ...job, blockedReason: reason };
             await tx.put("jobs", next);
@@ -190,12 +196,19 @@ export function createRunner(o: RunnerOptions): Runner {
   return {
     tick(type) {
       if (suspended) return Promise.resolve();
-      const flights = (type ? [type] : LANES).map((t) => {
+      // Each idle slot below the limit gets a pass. Running jobs are awaited even above the limit, after it was lowered.
+      const flights = (type ? [type] : LANES).flatMap((t) => {
         const lane = lanes[t];
-        lane.inFlight ??= run(t).finally(() => {
-          lane.inFlight = null;
+        // A raised limit reaches the lane at the pass that reads it, so with every slot busy it waits for a card to finish.
+        while (lane.inFlight.length < lane.limit) lane.inFlight.push(null);
+        lane.inFlight.forEach((_, i) => {
+          if (i < lane.limit) {
+            lane.inFlight[i] ??= run(t).finally(() => {
+              lane.inFlight[i] = null;
+            });
+          }
         });
-        return lane.inFlight;
+        return lane.inFlight.filter((flight): flight is Promise<void> => flight !== null);
       });
       return settleAll(flights);
     },
@@ -203,7 +216,7 @@ export function createRunner(o: RunnerOptions): Runner {
     async quiesce() {
       suspended = true;
       cancelRunning();
-      await settleAll(LANES.flatMap((t) => (lanes[t].inFlight ? [lanes[t].inFlight!] : [])));
+      await settleAll(LANES.flatMap((t) => lanes[t].inFlight.filter((flight): flight is Promise<void> => flight !== null)));
       await settleAll(LANES.map((t) => lanes[t].cancelling));
     },
     resume() {

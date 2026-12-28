@@ -124,6 +124,7 @@ describe("schemas", () => {
     expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, extra: 1 }]).success).toBe(false);
     expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, tokenLimit: "1" }]).success).toBe(false);
     expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, pluginId: "llm.local", executablePath: "/usr/bin/codex" }]).success).toBe(true);
+    expect(coreClientSchemas.saveProviderSettings.safeParse([{ ...valid, parallelRequests: 5 }]).success).toBe(true);
 
     const selection = { selected: true, importFrom: null, exclusions: [] };
     expect(coreClientSchemas.updateProjectSelection.safeParse(["p1", selection]).success).toBe(true);

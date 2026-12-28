@@ -619,6 +619,33 @@ describe("provider selection", () => {
     expect(providers.find((p) => p.id === "llm.other")).toMatchObject({ hasKey: false });
   });
 
+  test("parallelRequests is kept per provider, defaults to 3 and must be a whole number from 1 to 10", async () => {
+    const { deps } = setup({ extraProviders: [OTHER] });
+    const core = await createCore(deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.fake", parallelRequests: 5 });
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.other", parallelRequests: 2 });
+    const { providers } = await core.getProviderSettings();
+    expect(providers.find((p) => p.id === "llm.fake")!.settings.parallelRequests).toBe(5);
+    expect(providers.find((p) => p.id === "llm.other")!.settings.parallelRequests).toBe(2);
+    for (const parallelRequests of [0, 11, 2.5]) {
+      await expect(core.saveProviderSettings({ ...SETTINGS, parallelRequests })).rejects.toMatchObject({ code: "invalid_settings" });
+    }
+  });
+
+  test("rows saved before parallelRequests existed read it as 3", async () => {
+    const { repo, deps } = setup({ extraProviders: [LOCAL] });
+    const core = await createCore(deps);
+    await repo.write((tx) =>
+      tx.put("settings", {
+        id: "provider",
+        value: { pluginId: "llm.fake", baseUrl: SETTINGS.baseUrl, model: SETTINGS.model, timeoutMs: 30_000, maxInputChars: 2000, tokenLimit: null, tariff: null },
+      }),
+    );
+    const settings = await core.getProviderSettings();
+    expect(settings.parallelRequests).toBe(3);
+    expect(settings.providers.map((p) => p.settings.parallelRequests)).toEqual([3, 3]);
+  });
+
   test("rows saved before executablePath existed read it as empty", async () => {
     const { repo, deps } = setup({ extraProviders: [LOCAL] });
     const core = await createCore(deps);
