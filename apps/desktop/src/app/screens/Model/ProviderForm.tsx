@@ -1,6 +1,13 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProviderOptionDto, ProviderSettingsDto, ProviderSettingsInput } from "@second-brain/plugin-sdk";
+import {
+  SbError,
+  type CoreClient,
+  type ModelOption,
+  type ProviderOptionDto,
+  type ProviderSettingsDto,
+  type ProviderSettingsInput,
+} from "@second-brain/plugin-sdk";
 import {
   Alert,
   AlertDescription,
@@ -15,6 +22,11 @@ import {
   Badge,
   Button,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@second-brain/ui";
 import { useCore, useSimulator } from "../../core-context";
 import { ru } from "../../i18n/ru";
@@ -30,6 +42,18 @@ const OPENAI_ID = "openai-compatible";
 const DEMO_BASE_URL = "https://demo.invalid/v1";
 // The demo provider serves this one model (fake-llm /models); the form cannot be saved with an empty model.
 const DEMO_MODEL = "demo-model";
+// Radix items cannot have an empty value, so the two special choices get marker values.
+const DEFAULT_MODEL = "__default__";
+const OTHER_MODEL = "__other__";
+
+type ModelsQuery = Parameters<CoreClient["listModels"]>[0];
+// The list of one provider; it is shown only while that provider is the one chosen.
+interface ModelList {
+  pluginId: string;
+  loading: boolean;
+  models: ModelOption[];
+  error: string | null;
+}
 
 // The API-key provider keeps the original key; every other provider accepts the warning on its own.
 const warningKeyFor = (id: string): string => (id === "" || id === OPENAI_ID ? WARNING_KEY : `${WARNING_KEY}:${id}`);
@@ -154,6 +178,44 @@ function ProviderFields({
   const [form, setForm] = useState<FormState>(() => formFrom(option?.settings ?? settings, simulator !== null && !none));
   const [apiKey, setApiKey] = useState("");
   const [warningOpen, setWarningOpen] = useState(false);
+  const [otherModel, setOtherModel] = useState(false);
+
+  // Lists come from the core for unsaved values and nothing is stored. Only the latest request counts, and it
+  // counts only while its provider is chosen. The typed key is never kept here or in a query key.
+  const [modelList, setModelList] = useState<ModelList | null>(null);
+  const listSeq = useRef(0);
+  const loadModels = useCallback(
+    (req: ModelsQuery) => {
+      const seq = ++listSeq.current;
+      const finish = (models: ModelOption[], error: string | null) => {
+        if (seq === listSeq.current) setModelList({ pluginId: req.pluginId, loading: false, models, error });
+      };
+      setModelList({ pluginId: req.pluginId, loading: true, models: [], error: null });
+      core.listModels(req).then(
+        (r) => finish(r.ok ? r.models : [], r.ok ? null : errorText(new SbError(r.error))),
+        (e: unknown) => finish([], errorText(e)),
+      );
+    },
+    [core],
+  );
+  // Codex lists when chosen; an API provider lists when its key is saved, from the saved address.
+  const savedBaseUrl = option?.settings.baseUrl ?? "";
+  const savedPath = option?.settings.executablePath ?? "";
+  const autoList = option !== undefined && (none || (hasKey && savedBaseUrl !== ""));
+  useEffect(() => {
+    if (autoList) loadModels({ pluginId: selectedId, baseUrl: savedBaseUrl, executablePath: savedPath });
+  }, [autoList, selectedId, savedBaseUrl, savedPath, loadModels]);
+  const current = modelList?.pluginId === selectedId ? modelList : null;
+  const models = current && !current.loading && current.error === null ? current.models : [];
+  // Typed but not saved: the button sends these values once, on click.
+  const typedChanged = apiKey !== "" || form.baseUrl !== savedBaseUrl || form.executablePath !== savedPath;
+  const reload = () =>
+    loadModels({
+      pluginId: selectedId,
+      baseUrl: none ? "" : form.baseUrl,
+      executablePath: none ? form.executablePath : "",
+      apiKey: apiKey === "" ? undefined : apiKey,
+    });
 
   // Both prices and the currency, or none of them: a half-filled tariff would show a wrong cost.
   const tariffIncomplete =
@@ -185,6 +247,12 @@ function ProviderFields({
     setSelectedId(next);
     setForm(formFrom(p?.settings ?? settings, simulator !== null && p?.auth !== "none"));
     setApiKey("");
+    setOtherModel(false);
+  };
+
+  const pickModel = (value: string) => {
+    setOtherModel(value === OTHER_MODEL);
+    if (value !== OTHER_MODEL) setForm((f) => ({ ...f, model: value === DEFAULT_MODEL ? "" : value }));
   };
 
   // Arrow keys move and select, as in a native radio group.
@@ -203,6 +271,22 @@ function ProviderFields({
     const value = e.target.value;
     setForm((f) => ({ ...f, [key]: value }));
   };
+
+  // A saved model the list does not have is still offered, so the choice never changes by itself. Text typed under
+  // "Другая…" is not an option.
+  const shown =
+    otherModel || form.model === "" || models.some((m) => m.id === form.model)
+      ? models
+      : [{ id: form.model, name: form.model }, ...models];
+  const showReload = option !== undefined && (typedChanged || current !== null);
+  const modelHint = (
+    <>
+      {none && <span className="block">{ru["provider.model.optional"]}</span>}
+      {current?.loading && <span className="block">{ru["provider.models.loading"]}</span>}
+      {current?.error && <span className="block">{current.error}</span>}
+      {current && !current.loading && models.length === 0 && <span className="block">{ru["provider.models.manualHint"]}</span>}
+    </>
+  );
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -268,12 +352,33 @@ function ProviderFields({
           </SettingRow>
         )}
 
-        <SettingRow
-          label={ru["provider.model"]}
-          htmlFor={`${id}-model`}
-          hint={none ? ru["provider.model.optional"] : undefined}
-        >
-          <Input id={`${id}-model`} value={form.model} onChange={field("model")} />
+        <SettingRow label={ru["provider.model"]} htmlFor={`${id}-model`} hint={none || current ? modelHint : undefined}>
+          {models.length > 0 ? (
+            <>
+              <Select value={otherModel ? OTHER_MODEL : form.model || (none ? DEFAULT_MODEL : "")} onValueChange={pickModel}>
+                <SelectTrigger id={`${id}-model`}>
+                  <SelectValue placeholder={ru["provider.model.placeholder"]} />
+                </SelectTrigger>
+                <SelectContent>
+                  {none && <SelectItem value={DEFAULT_MODEL}>{ru["provider.model.default"]}</SelectItem>}
+                  {shown.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={OTHER_MODEL}>{ru["provider.model.other"]}</SelectItem>
+                </SelectContent>
+              </Select>
+              {otherModel && <Input aria-label={ru["provider.model.manual"]} value={form.model} onChange={field("model")} />}
+            </>
+          ) : (
+            <Input id={`${id}-model`} value={form.model} onChange={field("model")} />
+          )}
+          {showReload && (
+            <Button type="button" variant="outline" loading={current?.loading} disabled={current?.loading} onClick={reload}>
+              {current ? ru["provider.models.reload"] : ru["provider.models.load"]}
+            </Button>
+          )}
         </SettingRow>
 
         <NumberField

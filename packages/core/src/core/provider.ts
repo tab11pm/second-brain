@@ -76,9 +76,13 @@ export function withoutExecutablePath(row: SettingRow): SettingRow {
   return { ...row, value: { ...(row.value as object), executablePath: "" } };
 }
 
+// The stored path is later run as a child process, so only a Codex executable is accepted.
+export function validExecutablePath(executablePath: string): boolean {
+  return executablePath === "" || (ABSOLUTE_PATH.test(executablePath) && CODEX_FILE.test(executablePath));
+}
+
 // The settings come from the UI, so they are checked here before anything is stored.
 export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-key" | "none"): void {
-  const executablePath = s.executablePath ?? "";
   const ok =
     (auth === "none" || (s.baseUrl.trim() !== "" && s.model.trim() !== "")) &&
     Number.isFinite(s.timeoutMs) &&
@@ -86,8 +90,7 @@ export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-ke
     Number.isFinite(s.maxInputChars) &&
     s.maxInputChars >= 200 &&
     (s.tokenLimit === null || (Number.isFinite(s.tokenLimit) && s.tokenLimit > 0)) &&
-    // The stored path is later run as a child process, so only a Codex executable is accepted.
-    (executablePath === "" || (ABSOLUTE_PATH.test(executablePath) && CODEX_FILE.test(executablePath)));
+    validExecutablePath(s.executablePath ?? "");
   if (!ok) throw new SbError({ code: "invalid_settings", message: "Настройки провайдера некорректны", retryable: false });
 }
 

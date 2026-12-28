@@ -51,6 +51,7 @@ const CALLS: [CoreMethod, unknown[]][] = [
   ["getProviderSettings", []],
   ["saveProviderSettings", [SETTINGS_INPUT]],
   ["testProvider", []],
+  ["listModels", [{ pluginId: "missing", baseUrl: "" }]],
   ["getUsage", []],
   ["listPlugins", []],
   ["listInstallCandidates", []],
@@ -136,6 +137,14 @@ describe("schemas", () => {
     expect(coreClientSchemas.listJobs.safeParse([]).success).toBe(true);
     expect(coreClientSchemas.getSourceExcerpt.safeParse(["m1"]).success).toBe(true);
     expect(coreClientSchemas.getStatus.safeParse([1]).success).toBe(false);
+  });
+
+  test("listModels takes the unsaved form values and rejects extra keys", () => {
+    const ok = (q: unknown) => coreClientSchemas.listModels.safeParse([q]).success;
+    expect(ok({ pluginId: "codex-provider", baseUrl: "" })).toBe(true);
+    expect(ok({ pluginId: "openai-compatible", baseUrl: "https://llm.example", apiKey: "sk-x", executablePath: "" })).toBe(true);
+    expect(ok({ baseUrl: "https://llm.example" })).toBe(false);
+    expect(ok({ pluginId: "p", baseUrl: "", extra: 1 })).toBe(false);
   });
 
   test("listRecentCards validates limit, since, types and cursor", () => {

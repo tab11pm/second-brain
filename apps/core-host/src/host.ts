@@ -33,7 +33,7 @@ const fs: ReadonlyFs = createRuntimeFs();
 const externalStates = new WeakMap<Core, { pluginsDir: string; candidates: PluginModule[] }>();
 const pendingPluginInspections = new Map<string, { folder: string; inspection: PluginFolderInspection; expiresAt: number }>();
 
-// Nothing here starts a process: Codex runs only after the user picks it for a card run.
+// Nothing here starts a process: Codex runs only when the user picks it, for a card run or to list its models.
 export const bundledPlugins = (): PluginModule[] => [openaiCompatible, codexProvider, ...createRuntimePlugins()];
 
 const defaultMakeCore = async (secrets: CoreDeps["secrets"], dataDir: string, safeMode = false) => {

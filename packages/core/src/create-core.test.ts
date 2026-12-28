@@ -1,5 +1,5 @@
 import { definePlugin, SbError, type LlmProviderCapability, type ProviderConfig, type ProviderSettingsInput } from "@second-brain/plugin-sdk";
-import { describe, expect, test } from "vitest";
+import { describe, expect, beforeEach, test } from "vitest";
 import { createCore } from "./create-core";
 import { newJob } from "./import/schedule";
 import { createMemoryRepository } from "./memory-repository";
@@ -679,3 +679,132 @@ describe("provider selection", () => {
   });
 });
 
+
+describe("listModels", () => {
+  let seen: ProviderConfig[] = [];
+  beforeEach(() => {
+    seen = [];
+  });
+  const LISTING = definePlugin({
+    manifest: manifest("llm.list", "llm-provider"),
+    llmProvider: {
+      ...createFakeProvider(),
+      listModels: async (_ctx, cfg) => {
+        seen.push(cfg);
+        return [{ id: "m-1", name: "M 1" }];
+      },
+    },
+  });
+  const OTHER_LISTING = definePlugin({
+    manifest: manifest("llm.other-list", "llm-provider"),
+    llmProvider: { ...createFakeProvider(), listModels: async (_ctx, cfg) => (seen.push(cfg), []) },
+  });
+  const LOCAL_LISTING = definePlugin({
+    manifest: manifest("llm.local-list", "llm-provider"),
+    llmProvider: {
+      ...createFakeProvider(),
+      auth: "none",
+      listModels: async (_ctx, cfg) => (seen.push(cfg), [{ id: "local", name: "Local" }]),
+    },
+  });
+  const providers = [LISTING, OTHER_LISTING, LOCAL_LISTING];
+
+  test("an unknown provider is invalid_settings", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    await expect(core.listModels({ pluginId: "missing", baseUrl: SETTINGS.baseUrl })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_settings" },
+    });
+  });
+
+  test("a provider without listModels answers an empty list without a key", async () => {
+    const core = await createCore(setup().deps);
+    expect(await core.listModels({ pluginId: "llm.fake", baseUrl: SETTINGS.baseUrl })).toEqual({ ok: true, models: [] });
+  });
+
+  test("the executable path gets the same check as saved settings", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    for (const executablePath of ["codex", "/usr/bin/bash"]) {
+      expect(await core.listModels({ pluginId: "llm.local-list", baseUrl: "", executablePath })).toMatchObject({
+        ok: false,
+        error: { code: "invalid_settings" },
+      });
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test("a typed key goes to the typed address with a 30 second limit", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: "https://typed.example", apiKey: "sk-typed" })).toEqual({
+      ok: true,
+      models: [{ id: "m-1", name: "M 1" }],
+    });
+    expect(seen[0]).toMatchObject({ baseUrl: "https://typed.example", apiKey: "sk-typed", timeoutMs: 30_000 });
+  });
+
+  test("the stored key goes only to the address it was saved for", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.list", apiKey: KEY });
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: SETTINGS.baseUrl })).toMatchObject({ ok: true });
+    expect(seen[0]).toMatchObject({ baseUrl: SETTINGS.baseUrl, apiKey: KEY });
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: "https://evil.example" })).toMatchObject({
+      ok: false,
+      error: { code: "auth_failed" },
+    });
+    expect(seen).toHaveLength(1);
+  });
+
+  test("the stored key is not sent to a provider that does not own it", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    await core.saveProviderSettings({ ...SETTINGS, pluginId: "llm.list", apiKey: KEY });
+    expect(await core.listModels({ pluginId: "llm.other-list", baseUrl: SETTINGS.baseUrl })).toMatchObject({
+      ok: false,
+      error: { code: "auth_failed" },
+    });
+    expect(seen).toEqual([]);
+  });
+
+  test("without a typed or stored key the listing is auth_failed and no request is made", async () => {
+    const core = await createCore(setup({ extraProviders: providers }).deps);
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: SETTINGS.baseUrl })).toMatchObject({
+      ok: false,
+      error: { code: "auth_failed" },
+    });
+    expect(seen).toEqual([]);
+  });
+
+  test("an install from before per-provider rows lists with its stored key at the saved address only", async () => {
+    const { repo, deps } = setup({ extraProviders: providers });
+    await repo.write((tx) => tx.put("settings", { id: "provider", value: { ...SETTINGS, pluginId: "llm.list", executablePath: "" } }));
+    deps.secrets.set(KEY);
+    const core = await createCore(deps);
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: SETTINGS.baseUrl })).toMatchObject({ ok: true });
+    expect(seen[0]).toMatchObject({ baseUrl: SETTINGS.baseUrl, apiKey: KEY });
+    expect(await core.listModels({ pluginId: "llm.list", baseUrl: "https://evil.example" })).toMatchObject({
+      ok: false,
+      error: { code: "auth_failed" },
+    });
+    expect(await core.listModels({ pluginId: "llm.other-list", baseUrl: SETTINGS.baseUrl })).toMatchObject({
+      ok: false,
+      error: { code: "auth_failed" },
+    });
+    expect(seen).toHaveLength(1);
+  });
+
+  test("a provider error comes back with its own code", async () => {
+    const failing = definePlugin({
+      manifest: manifest("llm.failing", "llm-provider"),
+      llmProvider: {
+        ...createFakeProvider(),
+        listModels: async () => {
+          throw new SbError({ code: "timeout", message: "Провайдер не ответил за отведённое время", retryable: true });
+        },
+      },
+    });
+    const core = await createCore(setup({ extraProviders: [failing] }).deps);
+    expect(await core.listModels({ pluginId: "llm.failing", baseUrl: SETTINGS.baseUrl, apiKey: KEY })).toEqual({
+      ok: false,
+      error: { code: "timeout", message: "Провайдер не ответил за отведённое время", retryable: true },
+    });
+  });
+});

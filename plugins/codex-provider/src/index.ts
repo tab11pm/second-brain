@@ -1,7 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { LlmProviderCapability, PluginContext, PluginManifest, PluginModule, ProviderConfig } from "@second-brain/plugin-sdk";
+import {
+  SbError,
+  type LlmProviderCapability,
+  type ModelOption,
+  type PluginContext,
+  type PluginManifest,
+  type PluginModule,
+  type ProviderConfig,
+} from "@second-brain/plugin-sdk";
 import { childEnv, findCodex, searchDirs } from "./find";
 import { classifyFailure, codexError, createEventReader } from "./events";
 import { runCodex } from "./run";
@@ -23,6 +31,28 @@ const manifest: PluginManifest = {
 const DISABLED = [
   "shell_tool", "unified_exec", "apps", "plugins", "hooks", "browser_use", "computer_use", "image_generation", "multi_agent",
 ];
+
+// `codex debug models` prints {"models": [...]}. Only the entries Codex lists are offered, in its priority order.
+function parseModels(stdout: string): ModelOption[] {
+  let body: { models?: unknown } | null;
+  try {
+    body = JSON.parse(stdout) as { models?: unknown } | null;
+  } catch {
+    throw codexError("invalid_output");
+  }
+  const models = body?.models;
+  if (!Array.isArray(models)) throw codexError("invalid_output");
+  const listed: { priority: number; model: ModelOption }[] = [];
+  for (const entry of models) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { slug, display_name, visibility, priority } = entry as Record<string, unknown>;
+    if (visibility !== "list" || typeof slug !== "string" || slug === "") continue;
+    const name = typeof display_name === "string" && display_name !== "" ? display_name : slug;
+    // A model without a numeric priority is kept and sorts last.
+    listed.push({ priority: typeof priority === "number" ? priority : Number.POSITIVE_INFINITY, model: { id: slug, name } });
+  }
+  return listed.sort((a, b) => (a.priority < b.priority ? -1 : a.priority > b.priority ? 1 : 0)).map((l) => l.model);
+}
 
 export interface CodexProviderOptions {
   env?: NodeJS.ProcessEnv;
@@ -75,6 +105,23 @@ export function createCodexProvider(o: CodexProviderOptions = {}): PluginModule 
         if (res.code !== 0) throw classifyFailure(res.stderrTail);
       });
       await checkLogin(file, childEnvVars, cfg, signal);
+    },
+
+    async listModels(_ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]> {
+      const { file, env: childEnvVars } = await launch(cfg);
+      const read = async (args: string[]) => {
+        const res = await withTempDir((cwd) => runCodex({ file, args, cwd, env: childEnvVars, signal, timeoutMs: cfg.timeoutMs }));
+        if (res.code !== 0) throw classifyFailure(res.stderrTail);
+        return parseModels(res.stdout);
+      };
+      try {
+        return await read(["debug", "models"]);
+      } catch (e) {
+        // The plain list may fail on an older CLI; a timeout, an abort or a missing program is final.
+        const final = signal.aborted || (e instanceof SbError && (e.code === "timeout" || e.code === "codex_not_found"));
+        if (final) throw e;
+        return read(["debug", "models", "--bundled"]);
+      }
     },
 
     async generate(_ctx: PluginContext, cfg: ProviderConfig, req: { system: string; user: string; jsonSchema: object }, signal: AbortSignal) {

@@ -15,6 +15,17 @@ const record = { argv, env: process.env, cwd, cwdEntries: await readdir(cwd) };
 const out = (line) => process.stdout.write(`${line}\n`);
 const event = (o) => JSON.stringify(o);
 const message = (text) => event({ type: "item.completed", item: { id: "0", type: "agent_message", text } });
+// Real output has many more fields; hidden, malformed and unsorted entries are here on purpose.
+const MODELS = {
+  models: [
+    { slug: "gpt-b", display_name: "GPT B", visibility: "list", priority: 2, base_instructions: "long text" },
+    { slug: "hidden-model", display_name: "Hidden", visibility: "hide", priority: 0 },
+    { slug: "gpt-a", display_name: "", visibility: "list", priority: 1 },
+    { display_name: "No slug", visibility: "list", priority: 3 },
+    { slug: "no-priority", visibility: "list" },
+    "not an object",
+  ],
+};
 const usage = event({ type: "turn.completed", usage: { input_tokens: 13031, cached_input_tokens: 0, output_tokens: 192 } });
 
 if (argv[0] === "exec") {
@@ -38,6 +49,16 @@ if (argv[0] === "--version") {
   } else {
     out("Logged in using ChatGPT");
   }
+} else if (argv[0] === "debug") {
+  // `codex debug models`: the plain list is broken in some modes, the bundled one (--bundled) is not.
+  const bundled = argv.includes("--bundled");
+  if (mode === "models-hang") setInterval(() => {}, 1000);
+  else if (mode === "models-flood") process.stdout.write("x".repeat(9 * 1024 * 1024));
+  else if (mode === "models-invalid") out("not json");
+  else if (mode === "models-exit" || (mode === "models-plain-fails" && !bundled)) {
+    process.stderr.write("You've hit your usage limit\n");
+    process.exitCode = 1;
+  } else out(JSON.stringify(MODELS));
 } else if (argv[0] === "exec") {
   switch (mode) {
     case "tool":

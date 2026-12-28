@@ -119,3 +119,34 @@ describe("openai-compatible provider", () => {
     });
   });
 });
+
+describe("openai-compatible model list", () => {
+  const listing = (body: unknown) => fetchResolving(new Response(JSON.stringify(body), { status: 200 }));
+
+  it("lists GET /models ids as names, deduped and sorted by id", async () => {
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seen = { url, init };
+      return new Response(JSON.stringify({ data: [{ id: "gpt-b" }, { id: "gpt-a" }, { id: "gpt-b" }, { object: "model" }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const models = await llm!.listModels!(ctxWith(fetchImpl), cfg, signal);
+
+    expect(models).toEqual([
+      { id: "gpt-a", name: "gpt-a" },
+      { id: "gpt-b", name: "gpt-b" },
+    ]);
+    expect(seen?.url).toBe("https://llm.example.test/v1/models");
+    expect(new Headers(seen?.init?.headers).get("authorization")).toBe("Bearer sk-DEMO-not-a-real-key-0000");
+  });
+
+  it("a body without a data list is invalid_output", async () => {
+    const err = await errorOf(llm!.listModels!(ctxWith(listing({ models: [] })), cfg, signal));
+    expect(err).toMatchObject({ code: "invalid_output" });
+  });
+
+  it("maps a rejected key the same way as a chat request", async () => {
+    const err = await errorOf(llm!.listModels!(ctxWith(fetchResolving(new Response("", { status: 401 }))), cfg, signal));
+    expect(err).toMatchObject({ code: "auth_failed" });
+  });
+});

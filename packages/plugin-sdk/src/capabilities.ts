@@ -70,10 +70,17 @@ export interface GenerateResult {
   usage: { inputTokens: number; outputTokens: number } | null;
 }
 
+export interface ModelOption {
+  id: string;
+  name: string;
+}
+
 export interface LlmProviderCapability {
   auth?: "api-key" | "none"; // "api-key" by default; "none" providers need no key, URL or model
   defaults?: { timeoutMs: number; maxInputChars: number }; // used for a provider's first saved settings
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
+  // Optional: a provider without it offers no model list. Called with unsaved form values, never stores anything.
+  listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;
   generate(
     ctx: PluginContext,
     cfg: ProviderConfig,

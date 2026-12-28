@@ -318,3 +318,101 @@ describe.skipIf(process.platform === "win32")("codex provider", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32")("codex provider: model list", () => {
+  // A listed model without a priority is kept and comes last.
+  const LISTED = [
+    { id: "gpt-a", name: "gpt-a" },
+    { id: "gpt-b", name: "GPT B" },
+    { id: "no-priority", name: "no-priority" },
+  ];
+  const signal = () => new AbortController().signal;
+
+  it("lists the visible models by priority, a model without priority last, with `debug models` and never runs exec", async () => {
+    const f = await fakeCodex("ok");
+    try {
+      expect(await f.provider!.listModels!(ctx, f.cfg, signal())).toEqual(LISTED);
+      expect((await f.calls()).map((c) => c.argv)).toEqual([["debug", "models"]]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("tries the bundled list once when the plain command fails", async () => {
+    const f = await fakeCodex("models-plain-fails");
+    try {
+      expect(await f.provider!.listModels!(ctx, f.cfg, signal())).toEqual(LISTED);
+      expect((await f.calls()).map((c) => c.argv)).toEqual([
+        ["debug", "models"],
+        ["debug", "models", "--bundled"],
+      ]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("fails with invalid_output when both lists are unreadable", async () => {
+    const f = await fakeCodex("models-invalid");
+    try {
+      const err = await errorOf(f.provider!.listModels!(ctx, f.cfg, signal()));
+      expect(err).toMatchObject({ code: "invalid_output", retryable: true });
+      expect(await f.calls()).toHaveLength(2);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("classifies the failure of the last attempt", async () => {
+    const f = await fakeCodex("models-exit");
+    try {
+      const err = await errorOf(f.provider!.listModels!(ctx, f.cfg, signal()));
+      expect(err).toMatchObject({ code: "quota_exceeded" });
+      expect(await f.calls()).toHaveLength(2);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("does not fall back after a timeout", async () => {
+    const f = await fakeCodex("models-hang");
+    try {
+      const err = await errorOf(f.provider!.listModels!(ctx, { ...f.cfg, timeoutMs: 500 }, signal()));
+      expect(err).toMatchObject({ code: "timeout" });
+      expect(await f.calls()).toHaveLength(1);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("does not fall back after an abort", async () => {
+    const f = await fakeCodex("models-plain-fails");
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      await errorOf(f.provider!.listModels!(ctx, f.cfg, controller.signal));
+      expect((await f.calls()).some((c) => c.argv.includes("--bundled"))).toBe(false);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("caps the list output at 8 MiB", async () => {
+    const f = await fakeCodex("models-flood");
+    try {
+      expect(await errorOf(f.provider!.listModels!(ctx, f.cfg, signal()))).toMatchObject({ code: "invalid_output" });
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("a configured path that is not runnable is codex_not_found and nothing runs", async () => {
+    const f = await fakeCodex("ok");
+    try {
+      const cfg = { ...f.cfg, executablePath: join(f.bin, "missing-codex") };
+      expect(await errorOf(f.provider!.listModels!(ctx, cfg, signal()))).toMatchObject({ code: "codex_not_found" });
+      expect(await f.calls()).toEqual([]);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
