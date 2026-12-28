@@ -254,3 +254,35 @@
     animation: none;
   }
 }
+
+/* LiquidStepper (components/liquid-stepper.tsx): the light of an active step. A static svg of crests moves one period
+   (260px) in 3.8s; only the svg is transformed, so the compositor moves it and nothing repaints. The layer fades over
+   0.4s; an idle step keeps it hidden and paused. Reduced motion: still. */
+.liquid-light {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+[data-active] > .liquid-light {
+  opacity: 1;
+}
+.liquid-light-wave {
+  position: absolute;
+  top: 0;
+  left: -260px;
+  will-change: transform;
+  animation: liquid-light 3.8s linear infinite;
+  animation-play-state: paused;
+}
+[data-active] > .liquid-light .liquid-light-wave {
+  animation-play-state: running;
+}
+@keyframes liquid-light {
+  to {
+    transform: translateX(260px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liquid-light-wave {
+    animation: none;
+  }
+}

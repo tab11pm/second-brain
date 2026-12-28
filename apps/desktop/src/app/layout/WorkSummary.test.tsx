@@ -139,8 +139,13 @@ describe("stage bars in the menu", () => {
     await waitFor(async () => expect((await bars())[2]!.level).toBe(0));
   });
 
-  it("a running stage drifts its light; the others stand still", async () => {
+  it("a working stage drifts its light: imports run, and queued unblocked cards count as AI work", async () => {
     renderSummary(busy({ succeeded: 1, running: 1 }, { succeeded: 1, queued: 3 }));
+    await waitFor(async () => expect((await bars()).map((b) => b.moving)).toEqual([true, true, true]));
+  });
+
+  it("only the imports run: the AI bar stands still when no card can run", async () => {
+    renderSummary(busy({ succeeded: 1, running: 1 }, { succeeded: 1 }));
     await waitFor(async () => expect((await bars()).map((b) => b.moving)).toEqual([true, true, false]));
   });
 
@@ -149,8 +154,18 @@ describe("stage bars in the menu", () => {
     await waitFor(async () => expect((await bars()).some((b) => b.moving)).toBe(false));
   });
 
-  it("a blocked AI stage stands still", async () => {
-    renderSummary(busy({ succeeded: 1 }, { running: 1, queued: 2 }, { blockedCount: 2 }));
+  it("one blocked card among running ones keeps the AI bar moving", async () => {
+    renderSummary(busy({ succeeded: 1 }, { running: 15, queued: 10 }, { blockedCount: 1 }));
+    await waitFor(async () => expect((await bars())[2]!.moving).toBe(true));
+  });
+
+  it("every queued card blocked and none running: the AI bar stands still", async () => {
+    renderSummary(busy({ succeeded: 1 }, { queued: 2 }, { blockedCount: 2 }));
     await waitFor(async () => expect((await bars())[2]!.moving).toBe(false));
+  });
+
+  it("retry_wait left alone does not move any bar", async () => {
+    renderSummary(busy({ retry_wait: 1 }, { retry_wait: 2 }));
+    await waitFor(async () => expect((await bars()).some((b) => b.moving)).toBe(false));
   });
 });
