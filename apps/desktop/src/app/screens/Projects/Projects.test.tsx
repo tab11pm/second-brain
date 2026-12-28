@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreClient, ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Projects } from "./Projects";
+import { TemporaryGroup } from "./TemporaryGroup";
 
 afterEach(() => {
   cleanup();
@@ -225,5 +226,166 @@ describe("projects screen", () => {
     renderProjects({ listProjects: async () => [] });
     const link = await screen.findByRole("link", { name: "Проверить источники" });
     expect(link.getAttribute("href")).toBe("/settings/sources");
+  });
+
+  it("same-named projects show the folder that tells them apart, and the checkbox name says it too", async () => {
+    renderProjects({
+      listProjects: async () => [
+        project({ id: "a", displayName: "project", canonicalPath: "/home/u/a3f9/project", selected: false }),
+        project({ id: "b", displayName: "Project", canonicalPath: "/home/u/b71c/project", selected: false }),
+      ],
+    });
+    expect(await screen.findByRole("checkbox", { name: "project, a3f9/project" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Project, b71c/project" })).toBeTruthy();
+    expect(screen.getByText("a3f9/project").getAttribute("title")).toBe("/home/u/a3f9/project");
+  });
+
+  it("one folder known from two sources keeps the plain name on both rows", async () => {
+    renderProjects({
+      listProjects: async () => [
+        project({ id: "codex", displayName: "atlas-api", selected: true, canonicalPath: "/home/u/atlas-api" }),
+        project({ id: "claude", displayName: "atlas-api", selected: false, canonicalPath: "/home/u/atlas-api" }),
+      ],
+    });
+    expect(await screen.findAllByRole("checkbox", { name: "atlas-api" })).toHaveLength(2);
+  });
+
+  it("unselected projects in temporary folders are collapsed at the end of the recommended list", async () => {
+    renderProjects(
+      {
+        listProjects: async () => [
+          project({ id: "a", displayName: "Проект А", selected: false, canonicalPath: "/work/a" }),
+          project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" }),
+          project({ id: "t2", displayName: "Черновик 2", selected: false, canonicalPath: "/var/folders/ab/T/two" }),
+        ],
+      },
+      "/projects?id=a",
+    );
+    const group = await screen.findByRole("button", { name: "Временные папки: 2" });
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("checkbox", { name: "Черновик" })).toBeNull();
+    const plain = screen.getByRole("checkbox", { name: "Проект А" });
+    expect(plain.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A native button: Enter and Space toggle it in the browser, and it takes focus like any control.
+    expect(group.tagName).toBe("BUTTON");
+    group.focus();
+    expect(document.activeElement).toBe(group);
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Черновик" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Черновик 2" })).toBeTruthy();
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("checkbox", { name: "Черновик" })).toBeNull();
+  });
+
+  it("the active project inside a temporary group opens the group", async () => {
+    renderProjects(
+      {
+        listProjects: async () => [
+          project({ id: "a", displayName: "Проект А", selected: false, canonicalPath: "/work/a" }),
+          project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" }),
+        ],
+      },
+      "/projects?id=t1",
+    );
+    const group = await screen.findByRole("button", { name: "Временные папки: 1" });
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Черновик" })).toBeTruthy();
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("a temporary folder is not the default active project while another project exists", async () => {
+    renderProjects(
+      {
+        listProjects: async () => [
+          project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" }),
+          project({ id: "a", displayName: "Проект А", selected: false, canonicalPath: "/work/a" }),
+        ],
+      },
+      "/projects",
+    );
+    expect(await screen.findByRole("heading", { level: 2, name: "Проект А" })).toBeTruthy();
+  });
+
+  it("alone, a temporary project is the default active project", async () => {
+    renderProjects(
+      { listProjects: async () => [project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" })] },
+      "/projects",
+    );
+    expect(await screen.findByRole("heading", { level: 2, name: "Черновик" })).toBeTruthy();
+  });
+
+  it("a new temporary project alone does not move the recommended section first", async () => {
+    renderProjects(
+      {
+        listProjects: async () => [
+          project({ id: "s", displayName: "Выбранный", selected: true, canonicalPath: "/work/s" }),
+          project({ id: "t", displayName: "Черновик", selected: false, isNew: true, canonicalPath: "/tmp/run/t" }),
+        ],
+      },
+      "/projects?id=s",
+    );
+    const selected = await screen.findByRole("heading", { level: 2, name: "Выбранные" });
+    const recommended = screen.getByRole("heading", { level: 2, name: "Рекомендуемые" });
+    expect(selected.compareDocumentPosition(recommended) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("only temporary projects: the group is open by default, so the single row is reachable", async () => {
+    renderProjects({
+      listProjects: async () => [project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" })],
+    }, "/projects");
+    const button = await screen.findByRole("button", { name: "Временные папки: 1" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Черновик" })).toBeTruthy();
+  });
+
+  it("the user's click wins over the active project; a new active project inside reopens the group", async () => {
+    const rows = [
+      project({ id: "a", displayName: "Проект А", selected: false, canonicalPath: "/work/a" }),
+      project({ id: "t1", displayName: "Черновик", selected: false, canonicalPath: "/tmp/run/one" }),
+      project({ id: "t2", displayName: "Черновик 2", selected: false, canonicalPath: "/tmp/run/two" }),
+    ];
+    renderProjects({ listProjects: async () => rows }, "/projects?id=t1");
+    const group = await screen.findByRole("button", { name: "Временные папки: 2" });
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("checkbox", { name: /Черновик/ })).toBeNull();
+  });
+});
+
+describe("TemporaryGroup", () => {
+  const group = (active: string | null, alone = false) => (
+    <TemporaryGroup count={1} active={active} alone={alone}>
+      <li>row</li>
+    </TemporaryGroup>
+  );
+
+  it("opens by itself for an active project inside, closes on click, and reopens for another active project inside", () => {
+    const { rerender, getByRole } = render(group("t1"));
+    const button = getByRole("button", { name: "Временные папки: 1" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    rerender(group("t2"));
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("stays closed with no active project inside until the user opens it", () => {
+    const { getByRole } = render(group(null));
+    const button = getByRole("button", { name: "Временные папки: 1" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens by default when alone, and a click still closes it", () => {
+    const { getByRole } = render(group(null, true));
+    const button = getByRole("button", { name: "Временные папки: 1" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 });

@@ -1,4 +1,4 @@
-import type { UiPageProps } from "@second-brain/plugin-sdk";
+import { distinguishingLabels, type UiPageProps } from "@second-brain/plugin-sdk";
 import { count, formatDay, formatWhen, plural } from "./format";
 import { ErrorNote } from "./parts";
 import type { Summary as SummaryData } from "./loaders";
@@ -25,8 +25,10 @@ export function Summary({
     return phase === "error" ? <ErrorNote message={copy.error} retry={copy.retry} onRetry={onRetry} /> : null;
   }
   const { status, sources, activeCardJobs } = data;
-  const projects = data.projects
-    .filter((p) => p.selected)
+  const selected = data.projects.filter((p) => p.selected);
+  // Labels are computed over the rows shown here, so a name repeats only when it repeats on this list.
+  const labels = distinguishingLabels(selected);
+  const projects = selected
     .map((p) => ({ ...p, last: lastActivity(p.sessions.map((s) => s.lastActivityAt)) }))
     .sort((a, b) => (b.last ?? "").localeCompare(a.last ?? ""));
   const base = [
@@ -54,7 +56,12 @@ export function Summary({
               className="-mx-2.5 flex w-[calc(100%+1.25rem)] items-start justify-between gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-accent"
             >
               <span className="min-w-0">
-                <span className="block font-semibold">{p.displayName}</span>
+                <span className="block font-semibold break-words">{p.displayName}</span>
+                {labels.has(p.id) && (
+                  <span className="block truncate text-xs text-muted-foreground" title={p.canonicalPath ?? undefined}>
+                    {labels.get(p.id)}
+                  </span>
+                )}
                 <span className="block text-xs text-muted-foreground">{count(p.sessions.length, copy.sessions)}</span>
               </span>
               <span className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted-foreground">

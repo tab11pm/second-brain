@@ -122,3 +122,22 @@ describe("createSoundScheduler", () => {
     expect(voices).toEqual([]);
   });
 });
+
+describe("waves pass through the scheduler", () => {
+  it("setWaves and refreshWaves reach the player", () => {
+    const sink = { play: vi.fn(), setWaves: vi.fn(), refreshWaves: vi.fn() };
+    const scheduler = createSoundScheduler(sink);
+    scheduler.setWaves(true);
+    scheduler.refreshWaves();
+    expect(sink.setWaves).toHaveBeenCalledWith(true);
+    expect(sink.refreshWaves).toHaveBeenCalledTimes(1);
+  });
+
+  it("a player without waves is silent", () => {
+    const scheduler = createSoundScheduler({ play: vi.fn() });
+    expect(() => {
+      scheduler.setWaves(true);
+      scheduler.refreshWaves();
+    }).not.toThrow();
+  });
+});

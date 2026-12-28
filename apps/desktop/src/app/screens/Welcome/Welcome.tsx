@@ -204,7 +204,7 @@ function Wizard() {
 function Frame({ children, footer, alert }: { children?: ReactNode; footer?: ReactNode; alert?: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="relative min-h-0 flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-[800px] space-y-8 px-8 py-10">{children}</div>
       </div>
       {alert && (

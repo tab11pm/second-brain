@@ -469,6 +469,40 @@ describe("side summary", () => {
     expect(within(aside).getByText("56")).toBeTruthy();
   });
 
+  it("same-named projects get the folder that tells them apart, with the full path as title", async () => {
+    const { core } = makeCore({
+      projects: [
+        project({ id: "p1", displayName: "pausa-app", canonicalPath: "/home/u/a/pausa-app" }),
+        project({ id: "p2", displayName: "pausa-app", canonicalPath: "/home/u/b/pausa-app" }),
+      ],
+    });
+    renderPage(core);
+    const aside = await screen.findByRole("complementary", { name: "Состояние базы" });
+    expect(await within(aside).findByText("a/pausa-app")).toBeTruthy();
+    expect(within(aside).getByText("b/pausa-app").getAttribute("title")).toBe("/home/u/b/pausa-app");
+  });
+
+  it("a unique name shows no folder line", async () => {
+    const { core } = makeCore({ projects: [project({ id: "p1", displayName: "atlas-api", canonicalPath: "/work/atlas-api" })] });
+    renderPage(core);
+    const aside = await screen.findByRole("complementary", { name: "Состояние базы" });
+    expect(await within(aside).findByText("atlas-api")).toBeTruthy();
+    expect(within(aside).queryByTitle("/work/atlas-api")).toBeNull();
+  });
+
+  it("labels use only the selected projects shown in the summary", async () => {
+    const { core } = makeCore({
+      projects: [
+        project({ id: "p1", displayName: "pausa-app", canonicalPath: "/home/u/a/pausa-app" }),
+        project({ id: "p2", displayName: "pausa-app", canonicalPath: "/home/u/b/pausa-app", selected: false }),
+      ],
+    });
+    renderPage(core);
+    const aside = await screen.findByRole("complementary", { name: "Состояние базы" });
+    await within(aside).findByText("pausa-app");
+    expect(within(aside).queryByTitle("/home/u/a/pausa-app")).toBeNull();
+  });
+
   it("the queue line links to the status screen", async () => {
     const { core } = makeCore({});
     const { open } = renderPage(core);

@@ -4,11 +4,16 @@ import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { Badge, Checkbox, cn } from "@second-brain/ui";
 import { formatSize, sourceNames } from "../../format";
 import { ru } from "../../i18n/ru";
+import { TemporaryGroup } from "./TemporaryGroup";
 
 // The left pane. The checkbox selects a project; the rest of the row opens it on the right (?id=).
+// `labels` tells same-named projects apart (see distinguishingLabels in @second-brain/plugin-sdk); `temporary` are unselected projects in
+// temporary folders, collapsed at the end of the recommended list.
 export function ProjectLists({
   selected,
   recommended,
+  temporary,
+  labels,
   sources,
   activeId,
   busy,
@@ -16,21 +21,41 @@ export function ProjectLists({
 }: {
   selected: ProjectDto[];
   recommended: ProjectDto[];
+  temporary: ProjectDto[];
+  labels: Map<string, string>;
   sources: SourceDto[];
   activeId: string;
   busy: boolean;
   onToggle: (project: ProjectDto, on: boolean) => void;
 }) {
+  const row = (p: ProjectDto) => (
+    <ProjectRow
+      key={p.id}
+      project={p}
+      label={labels.get(p.id)}
+      sources={sources}
+      active={p.id === activeId}
+      busy={busy}
+      onToggle={onToggle}
+    />
+  );
   const recommendedSection = (
     <section aria-labelledby="projects-recommended">
       <h2 id="projects-recommended" className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
         {ru["projects.recommended"]}
       </h2>
       <ul>
-        {recommended.map((p) => (
-          <ProjectRow key={p.id} project={p} sources={sources} active={p.id === activeId} busy={busy} onToggle={onToggle} />
-        ))}
+        {recommended.map(row)}
       </ul>
+      {temporary.length > 0 && (
+        <TemporaryGroup
+          count={temporary.length}
+          active={temporary.some((p) => p.id === activeId) ? activeId : null}
+          alone={selected.length === 0 && recommended.length === 0}
+        >
+          {temporary.map(row)}
+        </TemporaryGroup>
+      )}
     </section>
   );
   const selectedSection = (
@@ -42,9 +67,7 @@ export function ProjectLists({
         <p className="px-3 py-2 text-sm text-muted-foreground">{ru["projects.noneSelected"]}</p>
       ) : (
         <ul>
-          {selected.map((p) => (
-            <ProjectRow key={p.id} project={p} sources={sources} active={p.id === activeId} busy={busy} onToggle={onToggle} />
-          ))}
+          {selected.map(row)}
         </ul>
       )}
     </section>
@@ -69,12 +92,14 @@ export function ProjectLists({
 
 function ProjectRow({
   project,
+  label,
   sources,
   active,
   busy,
   onToggle,
 }: {
   project: ProjectDto;
+  label: string | undefined;
   sources: SourceDto[];
   active: boolean;
   busy: boolean;
@@ -89,7 +114,7 @@ function ProjectRow({
     >
       <Checkbox
         id={id}
-        aria-label={project.displayName}
+        aria-label={label === undefined ? project.displayName : `${project.displayName}, ${label}`}
         aria-describedby={`${id}-path`}
         checked={project.selected}
         disabled={busy}
@@ -115,6 +140,12 @@ function ProjectRow({
             </span>
           )}
         </span>
+        {label !== undefined && (
+          // Wraps rather than truncates: the part that tells the projects apart must stay visible.
+          <span className="block break-all text-xs text-muted-foreground" title={project.canonicalPath ?? undefined}>
+            {label}
+          </span>
+        )}
         <span className="block truncate text-xs text-muted-foreground">{details}</span>
       </Link>
     </li>

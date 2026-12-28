@@ -1,9 +1,13 @@
 import { SAMPLE_URLS } from "./samples";
-import { soundsEnabled, soundsVolume, VOLUME_GAIN } from "./settings";
+import { soundsEnabled, soundsVolume, VOLUME_GAIN, wavesOn } from "./settings";
 import { VOICES, type SampleName, type VoiceName } from "./voices";
+import { createWaveLayer, makeWaveBuffers, WAVE_FADE_IN_S, WAVE_FADE_OUT_S, WAVE_LEVEL, type WaveBuffers, type WaveLayer } from "./waves";
 
 export interface SoundPlayer {
   play(voice: VoiceName): void;
+  // The quiet waves while work runs (see use-waves.ts). Optional: a player without them is silent.
+  setWaves?(on: boolean): void;
+  refreshWaves?(): void;
 }
 
 export const silentPlayer: SoundPlayer = { play() {} };
@@ -16,6 +20,7 @@ export interface PlayerDeps {
   fetchBytes: (url: string) => Promise<ArrayBuffer>;
   urls: Record<SampleName, string>;
   enabled: () => boolean;
+  wavesOn: () => boolean;
   volumeGain: () => number;
 }
 
@@ -39,6 +44,7 @@ export function browserDeps(): PlayerDeps {
     },
     urls: SAMPLE_URLS,
     enabled: soundsEnabled,
+    wavesOn,
     volumeGain: () => VOLUME_GAIN[soundsVolume()],
   };
 }
@@ -57,6 +63,11 @@ export class SoundEngine implements SoundPlayer {
   private resuming: Promise<void> | null = null;
   private resumeFromGesture = false;
   private resumeStartedAt = -Infinity;
+  // The waves: one layer at most. `fadeTimer` is set while it fades out, and the layer stops when it ends.
+  private wanted = false;
+  private wave: { layer: WaveLayer; fadeTimer: ReturnType<typeof setTimeout> | null } | null = null;
+  private waveBuffers: WaveBuffers | null = null;
+  private suspendTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: PlayerDeps = browserDeps()) {}
 
@@ -115,6 +126,7 @@ export class SoundEngine implements SoundPlayer {
       .catch(() => {})
       .then(() => {
         this.resuming = null;
+        this.syncWaves();
       });
   }
 
@@ -122,11 +134,97 @@ export class SoundEngine implements SoundPlayer {
     const ctx = this.ctx;
     if (ctx === null) return;
     if (document.visibilityState === "hidden") {
-      ctx.suspend().catch(() => {});
+      this.syncWaves();
+      // A wave that is fading out lets the fade finish first; a page back in view meanwhile keeps it.
+      if (this.wave !== null) {
+        this.suspendTimer = setTimeout(() => {
+          this.suspendTimer = null;
+          ctx.suspend().catch(() => {});
+        }, WAVE_FADE_OUT_S * 1000);
+      } else {
+        ctx.suspend().catch(() => {});
+      }
     } else {
+      if (this.suspendTimer !== null) clearTimeout(this.suspendTimer);
+      this.suspendTimer = null;
       this.resume(false);
+      this.syncWaves();
     }
   };
+
+  // The waves play only while wanted, the context runs, the page is visible and both switches are on. They never
+  // take a voice slot: they are a separate layer with their own gain.
+  setWaves(on: boolean): void {
+    this.wanted = on;
+    this.syncWaves();
+  }
+
+  refreshWaves(): void {
+    const wave = this.wave;
+    if (wave !== null && wave.fadeTimer === null && this.wantsWaves()) {
+      this.ramp(wave.layer.out.gain, this.waveLevel(), 0.1);
+    } else {
+      this.syncWaves();
+    }
+  }
+
+  private wantsWaves(): boolean {
+    return (
+      this.wanted &&
+      this.ctx !== null &&
+      this.ctx.state === "running" &&
+      document.visibilityState === "visible" &&
+      this.deps.enabled() &&
+      this.deps.wavesOn()
+    );
+  }
+
+  private waveLevel(): number {
+    return WAVE_LEVEL * this.deps.volumeGain();
+  }
+
+  private syncWaves(): void {
+    const ctx = this.ctx;
+    if (ctx === null) return;
+    const wave = this.wave;
+    if (this.wantsWaves()) {
+      if (wave === null) {
+        this.startWave(ctx);
+      } else if (wave.fadeTimer !== null) {
+        clearTimeout(wave.fadeTimer);
+        wave.fadeTimer = null;
+        this.ramp(wave.layer.out.gain, this.waveLevel(), WAVE_FADE_IN_S);
+      }
+      return;
+    }
+    if (wave !== null && wave.fadeTimer === null) {
+      this.ramp(wave.layer.out.gain, 0, WAVE_FADE_OUT_S);
+      wave.fadeTimer = setTimeout(() => {
+        wave.layer.stop();
+        if (this.wave === wave) this.wave = null;
+      }, WAVE_FADE_OUT_S * 1000);
+    }
+  }
+
+  private startWave(ctx: AudioContext): void {
+    try {
+      this.waveBuffers ??= makeWaveBuffers(ctx);
+      const layer = createWaveLayer(ctx, this.waveBuffers, ctx.destination);
+      layer.out.gain.value = 0;
+      this.wave = { layer, fadeTimer: null };
+      this.ramp(layer.out.gain, this.waveLevel(), WAVE_FADE_IN_S);
+    } catch {
+      // No device or no graph: the waves are silent and nothing else changes.
+    }
+  }
+
+  // A ramp from the current value, so a change in the middle of a fade never clicks.
+  private ramp(param: AudioParam, to: number, seconds: number): void {
+    const now = this.ctx?.currentTime ?? 0;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    param.linearRampToValueAtTime(to, now + seconds);
+  }
 
   private emit(voice: VoiceName): void {
     const ctx = this.ctx;

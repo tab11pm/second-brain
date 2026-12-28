@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // SPEC §12.3 walked through in the browser, steps 1-10 (and 9b, the sounds switch) in one test: each step builds on the state the previous one left.
@@ -55,6 +57,17 @@ async function openSettings(page: Page, section: string): Promise<void> {
   const link = page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: section, exact: true });
   await link.click();
   await expect(link).toHaveAttribute("aria-current", "page");
+  await expectNoWindowScroll(page);
+}
+
+// The window never scrolls: each screen scrolls inside its own panel. Hidden row text used to extend the
+// document, so a long list let the whole window scroll into empty background.
+async function expectNoWindowScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const root = document.scrollingElement!;
+    return { y: root.scrollHeight - innerHeight, x: root.scrollWidth - innerWidth };
+  });
+  expect(overflow).toEqual({ y: 0, x: 0 });
 }
 
 // The demo panel starts collapsed; its buttons are only in the accessibility tree once it is expanded.
@@ -93,6 +106,7 @@ test("demo scenario 12.3", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/welcome$/);
     await expect(page.getByRole("heading", { level: 1, name: "Какие проекты запомнить?" })).toBeVisible();
+    await expectNoWindowScroll(page);
     const rows = [row(page, "atlas-api", CODEX), row(page, "atlas-api", CLAUDE), row(page, "pixel-notes"), row(page, "infra-scripts")];
     for (const r of rows) {
       await expect(r).toBeVisible();
@@ -157,12 +171,14 @@ test("demo scenario 12.3", async ({ page }) => {
     await search(page, "ERR_CONNECTION_REFUSED");
     await expect(page.getByRole("status").filter({ hasText: /^Найдено: [1-9]/ })).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: "Сообщение" }).first()).toContainText("ERR_CONNECTION_REFUSED");
+    await expectNoWindowScroll(page);
 
     await page.getByRole("link", { name: "Проекты", exact: true }).click();
     await page.reload();
     await expect(row(page, "atlas-api", CODEX)).toBeChecked();
     await expect(row(page, "pixel-notes")).toBeChecked();
     await expect(row(page, "infra-scripts")).not.toBeChecked();
+    await expectNoWindowScroll(page);
   });
 
   await test.step("4. demo model: card appears with AI badge; atom evidence shows the source message", async () => {
@@ -196,12 +212,17 @@ test("demo scenario 12.3", async ({ page }) => {
     await page.getByRole("button", { name: "Появился новый проект (демо)" }).click();
     await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
     await waitForStagesIdle(page, ["Сбор", "AI-обработка"]);
+    await expectNoWindowScroll(page);
 
     await page.getByRole("link", { name: "Проекты", exact: true }).click();
     const recommended = page.getByRole("region", { name: "Рекомендуемые" });
     const billing = recommended.getByRole("listitem").filter({ hasText: "billing-sandbox" });
     await expect(billing).toContainText("Новый");
     await expect(billing.getByRole("checkbox")).not.toBeChecked();
+    // Small window: the list must overflow its own panel, not the document.
+    await page.setViewportSize({ width: 1024, height: 300 });
+    await expectNoWindowScroll(page);
+    await page.setViewportSize({ width: 1024, height: 700 });
 
     await page.getByRole("link", { name: "Поиск", exact: true }).click();
     await search(page, "биллинга");
@@ -355,4 +376,22 @@ test("second tab is locked out of the core", async ({ context, page }) => {
   await expect(second).toHaveURL(/\/welcome$/);
   await expect(second.getByRole("heading", { name: "Демо уже открыто в другой вкладке" })).toHaveCount(0);
   await expect(second.getByRole("button", { name: "Дальше" })).toBeVisible();
+});
+
+// A plain check of the stylesheet, not of the page: the headless browser hides scrollbars (--hide-scrollbars), so a
+// measured bar width reads 0 there. These rules keep the bar thin and clear of the panels' rounded corners.
+test("scrollbar styles: thin bar, inset at the ends, gutter reserved on panels", () => {
+  const css = readFileSync(fileURLToPath(new URL("../packages/ui/src/styles.css", import.meta.url)), "utf8");
+  expect(css).toMatch(/::-webkit-scrollbar \{\s*width: 10px;\s*height: 10px;/);
+  expect(css).toMatch(/::-webkit-scrollbar-button \{\s*display: none;/);
+  expect(css).toMatch(/\.panel::-webkit-scrollbar-track:vertical,\s*\.panel-read::-webkit-scrollbar-track:vertical \{\s*margin: 14px 0;/);
+  expect(css).toMatch(/@utility panel \{[^}]*scrollbar-gutter: stable;/);
+  expect(css).toMatch(/@utility panel-read \{[^}]*scrollbar-gutter: stable;/);
+  // Standard properties are for engines without the pseudo-elements only, and not in forced colours.
+  const firefox = css.indexOf("@supports not selector(::-webkit-scrollbar)");
+  expect(firefox).toBeGreaterThan(-1);
+  expect(css.indexOf("scrollbar-width: thin")).toBeGreaterThan(firefox);
+  // The thumb keeps its 2px transparent border only with background-color: the shorthand resets background-clip.
+  expect(css).not.toMatch(/::-webkit-scrollbar-thumb[^{]*\{\s*background:/);
+  expect(css).toMatch(/::-webkit-scrollbar-thumb \{\s*\/\*[^*]*\*\/\s*background-color: color-mix/);
 });

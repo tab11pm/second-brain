@@ -305,4 +305,29 @@ describe("first-run wizard", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Обработка" })).toBeTruthy();
     expect(updateProjectSelection).not.toHaveBeenCalled();
   });
+
+  it("only temporary projects: the first-run group is open by default", async () => {
+    app(wizardCore({ listProjects: async () => [project("t1", { canonicalPath: "/tmp/run/one" })] }));
+    const group = await screen.findByRole("button", { name: "Временные папки: 1" });
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Проект t1" })).toBeTruthy();
+  });
+
+  it("unselected projects in temporary folders are collapsed at the end; a selected one stays listed", async () => {
+    app(
+      wizardCore({
+        listProjects: async () => [
+          project("a"),
+          project("t1", { canonicalPath: "/tmp/run/one" }),
+          project("t2", { canonicalPath: "/tmp/run/two", selected: true }),
+        ],
+      }),
+    );
+    const group = await screen.findByRole("button", { name: "Временные папки: 1" });
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("checkbox", { name: "Проект t1" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Проект t2" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(group);
+    expect(screen.getByRole("checkbox", { name: "Проект t1" }).getAttribute("aria-checked")).toBe("false");
+  });
 });

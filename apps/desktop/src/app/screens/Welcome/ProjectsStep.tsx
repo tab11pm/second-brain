@@ -4,8 +4,10 @@ import type { ProjectDto, SourceDto } from "@second-brain/plugin-sdk";
 import { Checkbox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@second-brain/ui";
 import { formatActivity, sourceNames } from "../../format";
 import { ru } from "../../i18n/ru";
+import { isTemporaryPath } from "../../project-paths";
 import type { Draft } from "../../project-draft";
 import { ScreenState } from "../../state/ScreenState";
+import { TemporaryGroup } from "../Projects/TemporaryGroup";
 import { ProjectPeriod } from "../shared/ProjectPeriod";
 import type { Preset } from "./wizard";
 
@@ -24,23 +26,40 @@ export function ProjectsStep({
   presetOf: (p: ProjectDto) => Preset;
   choosePreset: (p: ProjectDto, preset: Preset) => void;
 }) {
+  const row = (p: ProjectDto) => (
+    <ProjectRow
+      key={p.id}
+      project={p}
+      sourceName={sourceNames(p, sources)}
+      draft={draftOf(p)}
+      preset={presetOf(p)}
+      onDraft={(patch) => setDraft(p, patch)}
+      onPreset={(preset) => choosePreset(p, preset)}
+    />
+  );
+  // Unselected projects in temporary folders are collapsed at the end; a selected one stays in the list.
+  const all = query.data ?? [];
+  const hidden = all.filter((p) => isTemporaryPath(p.canonicalPath) && !draftOf(p).selected);
+  const hiddenIds = new Set(hidden.map((p) => p.id));
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{ru["projects.hint"]}</p>
       <ScreenState query={query} empty={{ when: query.data?.length === 0, kind: "no_data" }}>
-        <ul className="panel divide-y divide-border rounded-[18px]">
-          {query.data?.map((p) => (
-            <ProjectRow
-              key={p.id}
-              project={p}
-              sourceName={sourceNames(p, sources)}
-              draft={draftOf(p)}
-              preset={presetOf(p)}
-              onDraft={(patch) => setDraft(p, patch)}
-              onPreset={(preset) => choosePreset(p, preset)}
-            />
-          ))}
-        </ul>
+        <div className="panel rounded-[18px]">
+          <ul className="divide-y divide-border">{all.filter((p) => !hiddenIds.has(p.id)).map(row)}</ul>
+          {hidden.length > 0 && (
+            <div className="border-t border-border p-1">
+              <TemporaryGroup
+                count={hidden.length}
+                active={null}
+                alone={hidden.length === all.length}
+                listClassName="divide-y divide-border"
+              >
+                {hidden.map(row)}
+              </TemporaryGroup>
+            </div>
+          )}
+        </div>
       </ScreenState>
     </div>
   );

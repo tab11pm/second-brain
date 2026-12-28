@@ -11,6 +11,7 @@ import { progressingJobs, stageTotal } from "../../queue-progress";
 import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
+import { useWaves } from "../../sounds/use-waves";
 import { type JobSummary, type StateCounts, summarize } from "./stages";
 
 type QueueAction = { id: "toggle" | "cancelQueued" | "cancelRunning" | "retryFailed" | "runSync"; run: (c: CoreClient) => Promise<unknown> };
@@ -164,6 +165,8 @@ function Body({ status, summary, projects, act }: { status: CoreStatus; summary:
   const importTotal = stageTotal(imports);
   const cardTotal = stageTotal(cards);
   const blocked = summary.blockedProvider + summary.blockedBudget;
+  // The same condition that animates the stepper below: the waves follow what the screen shows as work.
+  useWaves(imports.running > 0 || (cards.running > 0 && blocked === 0), status.paused);
   const steps: LiquidStep[] = [
     {
       label: ru["status.stage.collect"]!,
