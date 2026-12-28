@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AtomDto, CoreClient, RecentCardDto, RecentPage, RecentQuery } from "@second-brain/plugin-sdk";
 import type { Phase } from "./useCoreData";
 import { useCoreRefresh } from "./useCoreRefresh";
@@ -45,7 +45,8 @@ export function useFeed(core: CoreClient, since: string | undefined, filter: Fil
   // Refreshes run one at a time: a refresh asked for meanwhile is kept as one trailing refresh.
   const refreshing = useRef(false);
   const refreshQueued = useRef(false);
-  useEffect(() => {
+  // Layout effect: the ref is set in the same commit as the pages, so a refresh never counts a stale list.
+  useLayoutEffect(() => {
     pagesRef.current = state.pages;
   }, [state.pages]);
 
@@ -98,7 +99,8 @@ export function useFeed(core: CoreClient, since: string | undefined, filter: Fil
       },
     );
   };
-  useEffect(() => {
+  // Layout effect: an event in the gap after a commit must call the refresh of the current filter and period.
+  useLayoutEffect(() => {
     refreshNow.current = doRefresh;
   });
   useCoreRefresh(core, () => refreshNow.current());
