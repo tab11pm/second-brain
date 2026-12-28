@@ -59,7 +59,52 @@ describe("model screen", () => {
     });
     const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
     expect(key.value).toBe("");
-    expect(screen.getByText("Ключ задан")).toBeTruthy();
+    expect(key.placeholder).toBe("••••••••••••");
+    expect(screen.getByText("Ключ сохранён. Введите новый, только если хотите заменить.")).toBeTruthy();
+  });
+
+  it("without a saved key the field has no mask and says the key is not set", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => SETTINGS, getUsage: async () => USAGE }) });
+    const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
+    expect(key.placeholder).toBe("");
+    expect(screen.getByText("Ключ не задан")).toBeTruthy();
+  });
+
+  it("the mask appears after a key is saved, without reopening the screen, and an empty field keeps the key", async () => {
+    let hasKey = false;
+    const saveProviderSettings = vi.fn<(input: ProviderSettingsInput) => Promise<void>>(async () => {
+      hasKey = true;
+    });
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, hasKey, configured: hasKey }),
+        getUsage: async () => USAGE,
+        saveProviderSettings,
+      }),
+    });
+    const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
+    expect(key.placeholder).toBe("");
+    fireEvent.change(key, { target: { value: "sk-typed-not-real" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "sk-typed-not-real" })));
+    await waitFor(() => expect((screen.getByLabelText("API-ключ") as HTMLInputElement).placeholder).toBe("••••••••••••"));
+    expect((screen.getByLabelText("API-ключ") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledTimes(2));
+    expect(saveProviderSettings.mock.calls[1]![0]).not.toHaveProperty("apiKey");
+  });
+
+  it("the key hint is linked to the key field, with the memory-only note too", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, hasKey: true, configured: true, keyStorage: "memory" }),
+        getUsage: async () => USAGE,
+      }),
+    });
+    const key = (await screen.findByLabelText("API-ключ")) as HTMLInputElement;
+    const described = (key.getAttribute("aria-describedby") ?? "").split(" ").map((i) => document.getElementById(i)?.textContent);
+    expect(described).toEqual(["Ключ сохранён. Введите новый, только если хотите заменить.", MEMORY_ONLY]);
   });
 
   it("warns before saving when key storage is memory", async () => {
@@ -70,7 +115,9 @@ describe("model screen", () => {
       }),
     });
     const warning = await screen.findByText(MEMORY_ONLY);
-    expect(screen.getByLabelText("API-ключ").getAttribute("aria-describedby")).toBe(warning.id);
+    const described = (screen.getByLabelText("API-ключ").getAttribute("aria-describedby") ?? "").split(" ");
+    expect(described).toHaveLength(2);
+    expect(described).toContain(warning.id);
   });
 
   it("no key storage warning when the system keyring is used", async () => {
@@ -83,7 +130,10 @@ describe("model screen", () => {
     await screen.findByLabelText("API-ключ");
     expect(screen.queryByText(MEMORY_ONLY)).toBeNull();
     expect(screen.queryByText(/в памяти/)).toBeNull();
-    expect(screen.getByLabelText("API-ключ").getAttribute("aria-describedby")).toBeNull();
+    // Only the hint is linked, never the memory-only note.
+    const described = (screen.getByLabelText("API-ключ").getAttribute("aria-describedby") ?? "").split(" ");
+    expect(described).toHaveLength(1);
+    expect(document.getElementById(described[0]!)?.textContent).toBe("Ключ не задан");
   });
 
   it("test connection shows auth error text", async () => {

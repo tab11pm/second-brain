@@ -324,14 +324,16 @@ function ProviderFields({
           <SettingRow
             label={ru["provider.key"]}
             htmlFor={`${id}-key`}
-            hint={hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}
+            hint={<span id={`${id}-key-hint`}>{hasKey ? ru["provider.key.set"] : ru["provider.key.unset"]}</span>}
           >
             <Input
               id={`${id}-key`}
               type="password"
               autoComplete="off"
               value={apiKey}
-              aria-describedby={settings.keyStorage === "memory" ? `${id}-key-note` : undefined}
+              // The mask is a placeholder only: the key itself never reaches the page.
+              placeholder={hasKey ? ru["provider.key.savedMask"] : undefined}
+              aria-describedby={[`${id}-key-hint`, settings.keyStorage === "memory" ? `${id}-key-note` : ""].filter(Boolean).join(" ")}
               onChange={(e) => setApiKey(e.target.value)}
             />
             {settings.keyStorage === "memory" && (
