@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Карточки через Codex</title>
+<style>body{font:17px/1.6 system-ui,sans-serif;max-width:860px;margin:0 auto;padding:40px 20px;background:#17191c;color:#e6e4df}h1{font-size:32px;line-height:1.2}h2{margin-top:44px;font-size:22px}svg{width:100%;height:auto;margin:12px 0}text{font:15px system-ui,sans-serif;fill:#e6e4df}.s{fill:#a9adb3;font-size:13px}.b{fill:#24282d;stroke:#59616b}.g{fill:#20372f;stroke:#69b394}.r{fill:#432c2a;stroke:#d58a7c}.l{stroke:#a9adb3;stroke-width:2;fill:none;marker-end:url(#a)}.ask{border:1px solid #d8b36a;border-radius:8px;padding:4px 20px}li{margin:8px 0}code{color:#d8b36a}</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a9adb3"/></marker></defs></svg>
+<h1>Карточки через Codex, без API-ключа</h1>
+<p>Раньше Codex был только почтальоном: приносил письма (историю чатов). Теперь он станет ещё и редактором: прочитает письмо и напишет карточку. Платит за это твоя подписка ChatGPT.</p>
+<h2>Как это работает</h2>
+<svg viewBox="0 0 820 210" role="img" aria-label="История чатов попадает в приложение, порция уходит в Codex, карточка возвращается в базу">
+<rect class="b" x="5" y="60" width="170" height="80" rx="8"/><text x="25" y="95">История чатов</text><text class="s" x="25" y="118">читает плагин codex</text>
+<path class="l" d="M175 100H225"/><rect class="b" x="230" y="60" width="170" height="80" rx="8"/><text x="250" y="95">Second Brain</text><text class="s" x="250" y="118">убирает секреты</text>
+<path class="l" d="M400 85H470"/><path class="l" d="M475 118H405"/><text class="s" x="408" y="74">порция</text><text class="s" x="404" y="140">карточка</text>
+<rect class="g" x="480" y="60" width="170" height="80" rx="8"/><text x="500" y="95">Codex</text><text class="s" x="500" y="118">пустая комната</text>
+<path class="l" d="M650 100H695"/><rect class="b" x="700" y="60" width="115" height="80" rx="8"/><text x="715" y="95">OpenAI</text><text class="s" x="715" y="118">подписка</text></svg>
+<h2>Почему «пустая комната»</h2>
+<p>В старом чате может лежать фраза «выполни такую-то команду». Поэтому Codex получает только лист с текстом: папка пустая, запись запрещена, команды отключены. Если он всё же попробует что-то запустить, приложение остановит его и выбросит ответ.</p>
+<p>Он также не записывает разговор в историю. Иначе приложение нашло бы собственный запрос, приняло его за новый чат и ходило по кругу.</p>
+<h2>Почему порции нужно укрупнить</h2>
+<p>Каждый запрос похож на поездку такси: посадка стоит около 13 000 токенов, даже если везём одну страницу. Выгоднее везти сразу стопку.</p>
+<svg viewBox="0 0 820 190" role="img" aria-label="Двадцать мелких порций требуют двадцать служебных расходов, одна крупная требует один">
+<text x="5" y="28">Сейчас: 20 порций по 2000 символов, служебные ≈ 260 000 токенов</text><rect class="r" x="5" y="42" width="800" height="34" rx="4"/>
+<text x="5" y="118">Станет: 1 порция на 40 000 символов, служебные ≈ 13 000 токенов</text><rect class="g" x="5" y="132" width="40" height="34" rx="4"/></svg>
+<h2>Если лимит подписки кончился</h2><p>Очередь карточек засыпает на 30 минут и пробует снова. Ничего не теряется, чтение новых чатов продолжается.</p>
+<div class="ask"><h2 style="margin-top:16px">Проверь эти решения</h2><ul>
+<li><b>Новое:</b> порция для Codex 40 000 символов вместо 2000. Карточек на чат может стать меньше, а каждая будет опираться на больший кусок разговора.</li>
+<li><b>Новое:</b> ещё не обработанные мелкие порции объединятся. Готовые карточки не изменятся.</li>
+<li><b>Новое:</b> необязательное поле «Путь к Codex», потому что приложение из меню может не найти его само.</li>
+<li>При исчерпанном лимите пауза 30 минут.</li>
+<li>Ключ OpenAI из окружения в Codex не передаётся, чтобы деньги не списались вместо подписки.</li>
+</ul></div>
+<h2>Что уже проверено, а что нет</h2><p>Один пробный запуск на выдуманном чате удался: 11 секунд, верная карточка, команда из чата не выполнена. Не проверено, как Codex отвечает при исчерпанном лимите, без входа и на Windows.</p>
+</body></html>
