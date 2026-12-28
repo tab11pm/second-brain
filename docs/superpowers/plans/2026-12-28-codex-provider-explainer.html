@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>План: карточки через Codex</title>
+<style>body{font:17px/1.6 system-ui,sans-serif;max-width:860px;margin:0 auto;padding:40px 20px;background:#17191c;color:#e6e4df}h1{font-size:32px;line-height:1.2}h2{margin-top:40px;font-size:22px}svg{width:100%;height:auto;margin:12px 0}text{font:15px system-ui,sans-serif;fill:#e6e4df}.s{fill:#a9adb3;font-size:13px}.b{fill:#24282d;stroke:#59616b}.g{fill:#20372f;stroke:#69b394}.l{stroke:#a9adb3;stroke-width:2;fill:none;marker-end:url(#a)}.ask{border:1px solid #d8b36a;border-radius:8px;padding:4px 20px}li{margin:8px 0}</style></head><body>
+<h1>План: карточки через Codex</h1>
+<p>Представь, что в мастерскую приходит новый работник. Сначала готовим ему место, потом учим с ним разговаривать, потом вешаем кнопку «позвать». И только затем проверяем всё вместе.</p>
+<svg viewBox="0 0 820 300" role="img" aria-label="Порядок: задачи 1, 2 и 3 готовят ядро, 4 и 5 делают плагин, 6 экран, 7 проверка">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a9adb3"/></marker></defs>
+<rect class="b" x="5" y="10" width="235" height="70" rx="8"/><text x="20" y="40">1. Выбор провайдера</text><text class="s" x="20" y="62">у каждого свои настройки</text>
+<rect class="b" x="5" y="105" width="235" height="70" rx="8"/><text x="20" y="135">2. Пауза при лимите</text><text class="s" x="20" y="157">задания не теряются</text>
+<rect class="b" x="5" y="200" width="235" height="70" rx="8"/><text x="20" y="230">3. Крупные порции</text><text class="s" x="20" y="252">мелкие склеиваются</text>
+<path class="l" d="M240 45H290"/><path class="l" d="M240 140H290"/><path class="l" d="M240 235H290"/>
+<rect class="g" x="295" y="10" width="210" height="260" rx="8"/><text x="312" y="105">4. Понимать ответы Codex</text><text x="312" y="150">5. Запускать его</text><text class="s" x="312" y="172">в пустой папке, без команд</text>
+<path class="l" d="M505 140H550"/><rect class="b" x="555" y="100" width="120" height="80" rx="8"/><text x="570" y="135">6. Экран</text><text class="s" x="570" y="157">выбор и тексты</text>
+<path class="l" d="M675 140H705"/><rect class="b" x="710" y="100" width="105" height="80" rx="8"/><text x="722" y="135">7. Проверка</text><text class="s" x="722" y="157">и твой запуск</text></svg>
+<h2>Как защищены деньги и данные</h2><ul>
+<li>Если Codex вошёл по API-ключу, а не через ChatGPT, приложение откажется работать, а не спишет деньги.</li>
+<li>Ключ OpenAI привязан к своему провайдеру и другому не отдаётся.</li>
+<li>Во время разработки вместо настоящего Codex работает «манекен». Твой аккаунт и <code>~/.codex</code> не используются.</li></ul>
+<div class="ask"><h2 style="margin-top:16px">Проверь эти решения</h2><ul>
+<li>Если выбранный провайдер отключён, карточки ждут. Раньше приложение молча брало другой, и текст мог уйти не туда.</li>
+<li>При первом открытии настроек предвыбран Codex. Уже настроенный API остаётся выбранным.</li>
+<li>После восстановления из копии «Путь к Codex» очищается, чтобы не запустить чужую программу.</li>
+<li>Склеенные порции обратно не делятся, даже если вернуться на API.</li>
+<li>На Windows подойдёт только <code>codex.exe</code>. Установку через npm там приложение не увидит.</li></ul></div>
+<h2>Последний шаг за тобой</h2><p>Живая проверка тратит лимит подписки. Сначала нажмёшь «Пауза» и поставишь лимит токенов, чтобы не запустилась сразу вся очередь.</p>
+</body></html>
