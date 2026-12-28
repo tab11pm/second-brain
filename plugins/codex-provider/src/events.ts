@@ -1,0 +1,91 @@
+import { SbError } from "@second-brain/plugin-sdk";
+
+export type CodexErrorCode =
+  | "codex_not_found"
+  | "codex_not_logged_in"
+  | "codex_api_key_login"
+  | "codex_outdated"
+  | "unsafe_output"
+  | "quota_exceeded"
+  | "timeout"
+  | "provider_unavailable"
+  | "invalid_output";
+
+export interface CodexResult {
+  text: string;
+  usage: { inputTokens: number; outputTokens: number } | null;
+}
+
+const RETRYABLE = new Set<CodexErrorCode>(["quota_exceeded", "timeout", "provider_unavailable", "invalid_output"]);
+
+// Fixed texts: Codex's own words never reach the user or the logs.
+const MESSAGES: Record<CodexErrorCode, string> = {
+  codex_not_found: "Программа Codex не найдена. Установите Codex CLI.",
+  codex_not_logged_in: "Codex не выполнил вход в ChatGPT. Войдите в Codex.",
+  codex_api_key_login: "Codex вошёл по API-ключу, а не по подписке ChatGPT. Войдите через ChatGPT.",
+  codex_outdated: "Версия Codex не поддерживает нужные параметры. Обновите Codex.",
+  unsafe_output: "Codex попытался выполнить запрещённое действие. Запуск остановлен.",
+  quota_exceeded: "Исчерпан лимит подписки ChatGPT. Повторите позже.",
+  timeout: "Codex не ответил за отведённое время.",
+  provider_unavailable: "Codex временно недоступен.",
+  invalid_output: "Codex вернул ответ, который не удалось разобрать.",
+};
+
+export function codexError(code: CodexErrorCode): SbError {
+  return new SbError({ code, message: MESSAGES[code], retryable: RETRYABLE.has(code) });
+}
+
+export function classifyFailure(text: string): SbError {
+  if (/usage limit|rate limit|quota/i.test(text)) return codexError("quota_exceeded");
+  if (/not logged in|unauthorized|401/i.test(text)) return codexError("codex_not_logged_in");
+  if (/unexpected argument|unknown feature/i.test(text)) return codexError("codex_outdated");
+  return codexError("provider_unavailable");
+}
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const ALLOWED_ITEM_TYPES = new Set(["agent_message", "reasoning", "error"]);
+
+// Reads the `codex exec --json` stream line by line; the first failure event throws.
+export function createEventReader(): { push(line: string): void; finish(): CodexResult } {
+  let text: string | null = null;
+  let usage: CodexResult["usage"] = null;
+  return {
+    push(line: string): void {
+      let event: unknown;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        throw codexError("invalid_output");
+      }
+      if (!isObject(event)) throw codexError("invalid_output");
+      const type = event.type;
+      if (typeof type !== "string") return;
+      if (type.startsWith("item.")) {
+        const item = isObject(event.item) ? event.item : {};
+        if (typeof item.type !== "string" || !ALLOWED_ITEM_TYPES.has(item.type)) throw codexError("unsafe_output");
+        if (type === "item.completed" && item.type === "agent_message" && typeof item.text === "string") text = item.text;
+      } else if (type === "turn.completed") {
+        const u = isObject(event.usage) ? event.usage : {};
+        usage =
+          typeof u.input_tokens === "number" && typeof u.output_tokens === "number"
+            ? { inputTokens: u.input_tokens, outputTokens: u.output_tokens }
+            : null;
+      } else if (type === "turn.failed") {
+        throw classifyFailure(messageOf(event.error));
+      } else if (type === "error") {
+        throw classifyFailure(messageOf(event));
+      }
+    },
+    finish(): CodexResult {
+      if (text === null) throw codexError("invalid_output");
+      return { text, usage };
+    },
+  };
+}
+
+function messageOf(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (isObject(v) && typeof v.message === "string") return v.message;
+  return "";
+}

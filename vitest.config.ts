@@ -27,6 +27,7 @@ export default defineConfig({
       project("apps/desktop", "jsdom", ["electron/**"]),
       project("apps/desktop/electron"),
       project("plugins/codex"),
+      project("plugins/codex-provider"),
       project("plugins/claude-code"),
       project("plugins/openai-compatible"),
       project("plugins/dashboard", "jsdom"),
