@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProviderOptionDto, ProviderSettingsDto, ProviderSettingsInput, UsageSummary } from "@second-brain/plugin-sdk";
 import { detailsCard, detailValue } from "../../testing/details-card";
@@ -264,5 +264,143 @@ describe("model screen: provider choice", () => {
       core: createFakeCore({ getProviderSettings: async () => ({ ...TWO, pluginId: "codex-provider", configured: true }), getUsage: async () => USAGE }),
     });
     expect(await screen.findByText(/Плагин: Codex \(подписка ChatGPT\)/)).toBeTruthy();
+  });
+});
+
+const MODELS = [
+  { id: "gpt-a", name: "gpt-a" },
+  { id: "gpt-b", name: "GPT B" },
+];
+const listed = (models = MODELS) => async () => ({ ok: true as const, models });
+const SAVED_API: ProviderSettingsDto = {
+  ...TWO,
+  pluginId: "openai-compatible",
+  baseUrl: "https://llm.example/v1",
+  model: "gpt-demo",
+  providers: [{ ...API_OPTION, hasKey: true }, CODEX_OPTION],
+};
+const TYPED_API: ProviderSettingsDto = { ...SAVED_API, providers: [API_OPTION, CODEX_OPTION] };
+
+async function choose(trigger: HTMLElement, option: string): Promise<void> {
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe("model screen: model list", () => {
+  it("codex loads its models by itself, and the default choice saves an empty model", async () => {
+    const listModels = vi.fn(listed());
+    const saveProviderSettings = vi.fn<(input: ProviderSettingsInput) => Promise<void>>(async () => {});
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE, listModels, saveProviderSettings }),
+    });
+    const model = await screen.findByRole("combobox", { name: "Модель" });
+    await waitFor(() => expect(listModels).toHaveBeenCalledWith({ pluginId: "codex-provider", baseUrl: "", executablePath: "" }));
+    await choose(model, "GPT B");
+    await choose(model, "По умолчанию (выберет Codex)");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledWith(expect.objectContaining({ pluginId: "codex-provider", model: "" })));
+  });
+
+  it("the model list opens from the keyboard", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE, listModels: listed() }) });
+    const model = await screen.findByRole("combobox", { name: "Модель" });
+    fireEvent.keyDown(model, { key: "Enter" });
+    expect(await screen.findByRole("option", { name: "GPT B" })).toBeTruthy();
+  });
+
+  it("a saved API key loads the list by itself; a saved model missing from it stays selected", async () => {
+    const listModels = vi.fn(listed());
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => SAVED_API, getUsage: async () => USAGE, listModels }) });
+    const model = await screen.findByRole("combobox", { name: "Модель" });
+    await waitFor(() => expect(listModels).toHaveBeenCalledWith({ pluginId: "openai-compatible", baseUrl: "https://llm.example/v1", executablePath: "" }));
+    expect(model.textContent).toContain("gpt-demo");
+    fireEvent.pointerDown(model, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    expect(await screen.findByRole("option", { name: "gpt-demo" })).toBeTruthy();
+  });
+
+  it("a typed key is sent only by the button, never while typing", async () => {
+    const listModels = vi.fn(listed());
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TYPED_API, getUsage: async () => USAGE, listModels }) });
+    const key = await screen.findByLabelText("API-ключ", { selector: "input[type=password]" });
+    for (const value of ["s", "sk", "sk-typed-not-real"]) fireEvent.change(key, { target: { value } });
+    expect(listModels).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Загрузить список моделей" }));
+    await waitFor(() =>
+      expect(listModels).toHaveBeenCalledWith({
+        pluginId: "openai-compatible",
+        baseUrl: "https://llm.example/v1",
+        apiKey: "sk-typed-not-real",
+        executablePath: "",
+      }),
+    );
+    expect(await screen.findByRole("button", { name: "Обновить список" })).toBeTruthy();
+  });
+
+  it("a failed list shows the reason and keeps the model field usable", async () => {
+    const listModels = async () => ({ ok: false as const, error: { code: "auth_failed", message: "denied", retryable: false } });
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => SAVED_API, getUsage: async () => USAGE, listModels }) });
+    expect(await screen.findByText("Провайдер отклонил ключ.")).toBeTruthy();
+    expect(screen.getByText("Можно ввести название модели вручную.")).toBeTruthy();
+    const input = screen.getByLabelText("Модель") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "typed-model" } });
+    expect(input.value).toBe("typed-model");
+  });
+
+  it("Другая… opens a field for any id, and that id is saved", async () => {
+    const saveProviderSettings = vi.fn<(input: ProviderSettingsInput) => Promise<void>>(async () => {});
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => SAVED_API, getUsage: async () => USAGE, listModels: listed(), saveProviderSettings }),
+    });
+    await choose(await screen.findByRole("combobox", { name: "Модель" }), "Другая…");
+    fireEvent.change(screen.getByRole("textbox", { name: "Название модели" }), { target: { value: "my-model" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledWith(expect.objectContaining({ model: "my-model" })));
+  });
+
+  it("the text typed into Другая… is not offered as a list option", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => SAVED_API, getUsage: async () => USAGE, listModels: listed() }) });
+    await choose(await screen.findByRole("combobox", { name: "Модель" }), "Другая…");
+    fireEvent.change(screen.getByRole("textbox", { name: "Название модели" }), { target: { value: "my-model" } });
+    fireEvent.pointerDown(screen.getByRole("combobox", { name: "Модель" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    expect(await screen.findByRole("option", { name: "GPT B" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "my-model" })).toBeNull();
+  });
+
+  it("a list with no model chosen shows a placeholder", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({
+          ...SAVED_API,
+          providers: [{ ...API_OPTION, hasKey: true, settings: { ...API_OPTION.settings, model: "" } }, CODEX_OPTION],
+        }),
+        getUsage: async () => USAGE,
+        listModels: listed(),
+      }),
+      simulator: null,
+    });
+    expect(await screen.findByText("Выберите модель")).toBeTruthy();
+  });
+
+  it("an answer for a provider the user has left is ignored", async () => {
+    const late = deferred<{ ok: true; models: { id: string; name: string }[] }>();
+    const listModels = vi.fn(async (q: { pluginId: string }) =>
+      q.pluginId === "openai-compatible" ? late.promise : { ok: true as const, models: MODELS },
+    );
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => ({ ...TYPED_API, providers: [{ ...API_OPTION, hasKey: true }, CODEX_OPTION] }), getUsage: async () => USAGE, listModels }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "API-ключ" }));
+    await waitFor(() => expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ pluginId: "openai-compatible" })));
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    await waitFor(() => expect(listModels).toHaveBeenLastCalledWith(expect.objectContaining({ pluginId: "codex-provider" })));
+    await act(async () => late.resolve({ ok: true, models: [{ id: "api-only", name: "api-only" }] }));
+    await choose(await screen.findByRole("combobox", { name: "Модель" }), "GPT B");
+    expect(screen.queryByRole("option", { name: "api-only" })).toBeNull();
   });
 });

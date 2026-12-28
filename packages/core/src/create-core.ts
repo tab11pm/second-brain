@@ -3,6 +3,7 @@ import {
   toSerializedError,
   type CoreClient,
   type JobState,
+  type ModelOption,
   type PluginModule,
   type ReadonlyFs,
 } from "@second-brain/plugin-sdk";
@@ -20,6 +21,7 @@ import {
   type ProviderSettingsRow,
   toProviderRow,
   validateProviderSettings,
+  validExecutablePath,
   withoutExecutablePath,
 } from "./core/provider";
 import { readPaused, toJobDto } from "./core/queue";
@@ -64,6 +66,7 @@ export interface Core extends CoreClient {
 }
 
 const notFound = (message: string) => new SbError({ code: "not_found", message, retryable: false });
+const LIST_TIMEOUT_MS = 30_000;
 
 export async function createCore(deps: CoreDeps): Promise<Core> {
   const { repo, now } = deps;
@@ -177,6 +180,39 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
     for (const plugin of plugins) events.emit({ type: "plugin.stateChanged", pluginId: plugin.id });
     events.emit({ type: "record.changed", recordId: "*" });
     return plugins.filter((plugin) => plugin.state === "missing").map((plugin) => plugin.id);
+  }
+
+  // The stored key goes only to the provider that owns it, at the address it was saved for (LLM-07).
+  async function storedKeyAt(pluginId: string, baseUrl: string): Promise<string> {
+    // The saved address comes from the same lookup the form uses, so installs from before per-provider rows work too.
+    const row = await readProviderRow(repo);
+    const saved = await formRow(pluginId, row, activeEntry(row)?.id);
+    const stored = deps.secrets.get();
+    if (stored === null || saved.baseUrl !== baseUrl || (await localKeyOwner()) !== pluginId) {
+      throw new SbError({ code: "auth_failed", message: "Введите API-ключ для этого адреса", retryable: false });
+    }
+    return stored;
+  }
+
+  // The form's unsaved values; nothing is stored.
+  async function listProviderModels(q: Parameters<CoreClient["listModels"]>[0]): Promise<ModelOption[]> {
+    const entry = providers().find((e) => e.id === q.pluginId);
+    const llm = entry?.module.llmProvider;
+    const executablePath = q.executablePath ?? "";
+    if (!entry || !llm || !validExecutablePath(executablePath)) {
+      throw new SbError({ code: "invalid_settings", message: "Провайдер не выбран или выключен", retryable: false });
+    }
+    if (!llm.listModels) return [];
+    let apiKey = "";
+    if (llm.auth !== "none") {
+      if (q.baseUrl.trim() === "") throw new SbError({ code: "invalid_settings", message: "Настройки провайдера некорректны", retryable: false });
+      apiKey = q.apiKey || (await storedKeyAt(entry.id, q.baseUrl));
+    }
+    return llm.listModels(
+      entry.ctx,
+      { baseUrl: q.baseUrl, model: "", apiKey, timeoutMs: LIST_TIMEOUT_MS, maxInputChars: PROVIDER_DEFAULTS.maxInputChars, executablePath },
+      AbortSignal.timeout(LIST_TIMEOUT_MS),
+    );
   }
 
   return {
@@ -402,6 +438,14 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
       try {
         await active.provider.testConnection(active.ctx, active.config, AbortSignal.timeout(active.config.timeoutMs));
         return { ok: true };
+      } catch (e) {
+        return { ok: false, error: toSerializedError(e) };
+      }
+    },
+
+    async listModels(q) {
+      try {
+        return { ok: true, models: await listProviderModels(q) };
       } catch (e) {
         return { ok: false, error: toSerializedError(e) };
       }

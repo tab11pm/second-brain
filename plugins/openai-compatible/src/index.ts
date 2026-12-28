@@ -19,6 +19,10 @@ const manifest: PluginManifest = {
   entries: { backend: "src/index.ts" },
 };
 
+interface ModelsResponse {
+  data?: { id?: unknown }[];
+}
+
 interface ChatResponse {
   choices?: { message?: { content?: unknown } }[];
   usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
@@ -71,6 +75,23 @@ async function send(
 const llmProvider: LlmProviderCapability = {
   async testConnection(ctx, cfg, signal) {
     await send(ctx, cfg, signal, "/models", { method: "GET" });
+  },
+
+  async listModels(ctx, cfg, signal) {
+    const res = await send(ctx, cfg, signal, "/models", { method: "GET" });
+    let body: ModelsResponse | null;
+    try {
+      body = (await res.json()) as ModelsResponse | null;
+    } catch {
+      throw invalidOutput();
+    }
+    const data = body?.data;
+    if (!Array.isArray(data)) throw invalidOutput();
+    const ids = new Set<string>();
+    for (const model of data) {
+      if (typeof model?.id === "string" && model.id !== "") ids.add(model.id);
+    }
+    return [...ids].sort().map((id) => ({ id, name: id }));
   },
 
   async generate(ctx, cfg, req, signal) {

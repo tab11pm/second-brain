@@ -30,6 +30,7 @@ const ALL_METHODS: Record<CoreMethod, true> = {
   getProviderSettings: true,
   saveProviderSettings: true,
   testProvider: true,
+  listModels: true,
   getUsage: true,
   listPlugins: true,
   listInstallCandidates: true,

@@ -41,6 +41,7 @@ export function createFakeCore(overrides: Partial<CoreClient> = {}): CoreClient 
       hasMore: false,
     }),
     listReplacements: async () => [],
+    listModels: async () => ({ ok: true, models: [] }),
     subscribe: () => () => {},
   };
   return { ...defaults, ...overrides } as CoreClient;

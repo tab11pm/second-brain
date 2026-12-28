@@ -73,6 +73,9 @@ export const coreClientSchemas: { [K in CoreMethod]: z.ZodType<Parameters<CoreCl
   getProviderSettings: z.tuple([]),
   saveProviderSettings: z.tuple([providerSettingsInput]),
   testProvider: z.tuple([]),
+  listModels: z.tuple([
+    z.strictObject({ pluginId: id, baseUrl: z.string(), apiKey: z.string().optional(), executablePath: z.string().optional() }),
+  ]),
   getUsage: z.tuple([]),
   listPlugins: z.tuple([]),
   listInstallCandidates: z.tuple([]),

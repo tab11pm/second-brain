@@ -1,5 +1,5 @@
 import type { checkCompatibility } from "./compat";
-import type { SourceDiagnostic, SourceIssue, SourceMessage } from "./capabilities";
+import type { ModelOption, SourceDiagnostic, SourceIssue, SourceMessage } from "./capabilities";
 import type { SerializedError } from "./errors";
 import type { CoreEvent } from "./events";
 import type { Capability, PluginManifest } from "./manifest";
@@ -338,6 +338,13 @@ export interface CoreClient {
   getProviderSettings(): Promise<ProviderSettingsDto>;
   saveProviderSettings(s: ProviderSettingsInput): Promise<void>;
   testProvider(): Promise<{ ok: true } | { ok: false; error: SerializedError }>;
+  // Models of a provider for the form's unsaved values. The stored key is sent only to the address it was saved for.
+  listModels(q: {
+    pluginId: string;
+    baseUrl: string;
+    apiKey?: string;
+    executablePath?: string;
+  }): Promise<{ ok: true; models: ModelOption[] } | { ok: false; error: SerializedError }>;
   getUsage(): Promise<UsageSummary>;
   listPlugins(): Promise<PluginDto[]>;
   listInstallCandidates(): Promise<InstallCandidateDto[]>;

@@ -156,6 +156,7 @@ export interface LlmProviderCapability {
   auth?: "api-key" | "none"; // default "api-key"; "none" needs no key, URL or model
   defaults?: { timeoutMs: number; maxInputChars: number }; // the settings of this provider's first save
   testConnection(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<void>;
+  listModels?(ctx: PluginContext, cfg: ProviderConfig, signal: AbortSignal): Promise<ModelOption[]>;
   generate(
     ctx: PluginContext,
     cfg: ProviderConfig,
@@ -163,11 +164,18 @@ export interface LlmProviderCapability {
     signal: AbortSignal,
   ): Promise<GenerateResult>;
 }
+
+export interface ModelOption {
+  id: string;
+  name: string;
+}
 ```
 
 Несколько провайдеров могут быть включены одновременно; активен один, его выбирает пользователь. Ключ сохраняется только для того провайдера, для которого введён, и не передаётся другим `api-key` провайдерам. Провайдер с `auth: "none"` получает пустые `apiKey`, `baseUrl` и `model`; `executablePath` — пустая строка или абсолютный путь к файлу `codex` / `codex.exe`.
 
-`apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
+`apiKey` приходит из хоста и хранится только в памяти (LLM-07). Плагин не должен писать его в `storage`, логи или экспорт. Для `testConnection` и `listModels` хост передаёт сигнал `AbortSignal.timeout(cfg.timeoutMs)`.
+
+`listModels` необязательный: без него форма модели показывает только текстовое поле. Хост вызывает его с несохранёнными значениями формы и ничего не записывает. Ключ из хранилища передаётся только тому провайдеру, который его сохранил, и только по тому адресу, для которого он сохранён; иначе хост отвечает `auth_failed` без запроса. Список показывается в том порядке, в котором его вернул плагин.
 
 ### 2.3. Страница интерфейса (`uiPage`)
 
@@ -228,6 +236,8 @@ export interface PluginContext {
 ### 2.5. Клиент ядра (`CoreClient`) и события
 
 `CoreClient` (`packages/plugin-sdk/src/api.ts`) — единственный способ страницы обращаться к ядру: он содержит методы `getStatus`, `listProjects`, `search`, `getRecord`, `listPlugins` и т. д. Полный список и DTO лежат в `api.ts`; их нельзя менять на уровне плагина.
+
+`listModels({ pluginId, baseUrl, apiKey?, executablePath? })` возвращает `{ ok: true, models: ModelOption[] }` или `{ ok: false, error }`. Он вызывает `listModels` провайдера (см. 2.2) с несохранёнными значениями формы: ничего не сохраняет, ограничен 30 секундами. Неизвестный или выключенный провайдер даёт `invalid_settings`; провайдер без `listModels` даёт пустой список.
 
 `subscribe(listener)` получает события `CoreEvent`:
 
