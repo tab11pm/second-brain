@@ -232,6 +232,7 @@ export interface ProviderSettingsInput {
   apiKey?: string; // omitted = keep the in-memory key
   timeoutMs: number;
   maxInputChars: number;
+  parallelRequests?: number; // omitted = the default
   tokenLimit: number | null;
   tariff: Tariff | null;
 }
@@ -247,6 +248,7 @@ export interface ProviderOptionDto {
     executablePath: string;
     timeoutMs: number;
     maxInputChars: number;
+    parallelRequests: number;
     tokenLimit: number | null;
     tariff: Tariff | null;
   };
@@ -264,6 +266,7 @@ export interface ProviderSettingsDto {
   keyStorage: "system" | "memory";
   timeoutMs: number;
   maxInputChars: number;
+  parallelRequests: number;
   tokenLimit: number | null;
   tariff: Tariff | null;
   configured: boolean;

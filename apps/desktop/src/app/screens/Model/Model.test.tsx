@@ -19,6 +19,7 @@ const SETTINGS: ProviderSettingsDto = {
   keyStorage: "system",
   timeoutMs: 30000,
   maxInputChars: 20000,
+  parallelRequests: 3,
   tokenLimit: null,
   tariff: null,
   configured: false,
@@ -194,7 +195,7 @@ describe("model screen", () => {
     renderWithApp(<Model />, {
       core: createFakeCore({ getProviderSettings: async () => SETTINGS, getUsage: async () => USAGE }),
     });
-    const details = (await screen.findByText("Таймаут, размер запроса и тариф")).closest("details")!;
+    const details = (await screen.findByText("Таймаут, размер и число запросов, тариф")).closest("details")!;
     expect(details.open).toBe(false);
     // One price without the other is a validation error, so the details open.
     fireEvent.change(screen.getByLabelText("Цена за 1 млн входных токенов"), { target: { value: "1" } });
@@ -209,8 +210,25 @@ describe("model screen", () => {
         getUsage: async () => USAGE,
       }),
     });
-    const details = (await screen.findByText("Таймаут, размер запроса и тариф")).closest("details")!;
+    const details = (await screen.findByText("Таймаут, размер и число запросов, тариф")).closest("details")!;
     expect(details.open).toBe(true);
+  });
+
+  it("parallel requests field shows the saved number and saves the typed one", async () => {
+    const saveProviderSettings = vi.fn<(input: ProviderSettingsInput) => Promise<void>>(async () => {});
+    renderWithApp(<Model />, {
+      core: createFakeCore({
+        getProviderSettings: async () => ({ ...SETTINGS, parallelRequests: 4 }),
+        getUsage: async () => USAGE,
+        saveProviderSettings,
+      }),
+    });
+    const parallel = (await screen.findByLabelText("Запросов одновременно")) as HTMLInputElement;
+    expect(parallel.value).toBe("4");
+    fireEvent.change(parallel, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledWith(expect.objectContaining({ parallelRequests: 5 })));
   });
 });
 
@@ -220,7 +238,7 @@ const CODEX_OPTION: ProviderOptionDto = {
   auth: "none",
   executable: "codex",
   hasKey: false,
-  settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
+  settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, parallelRequests: 3, tokenLimit: null, tariff: null },
 };
 const API_OPTION: ProviderOptionDto = {
   id: "openai-compatible",
@@ -228,7 +246,7 @@ const API_OPTION: ProviderOptionDto = {
   auth: "api-key",
   executable: "",
   hasKey: false,
-  settings: { baseUrl: "https://llm.example/v1", model: "gpt-demo", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
+  settings: { baseUrl: "https://llm.example/v1", model: "gpt-demo", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, parallelRequests: 3, tokenLimit: null, tariff: null },
 };
 const TWO: ProviderSettingsDto = { ...SETTINGS, pluginId: "", baseUrl: "", model: "", providers: [API_OPTION, CODEX_OPTION] };
 
@@ -296,7 +314,7 @@ describe("model screen: provider choice", () => {
       auth: "none",
       executable: "",
       hasKey: false,
-      settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
+      settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, parallelRequests: 3, tokenLimit: null, tariff: null },
     };
     renderWithApp(<Model />, {
       core: createFakeCore({ getProviderSettings: async () => ({ ...TWO, providers: [API_OPTION, CODEX_OPTION, OTHER] }), getUsage: async () => USAGE }),
@@ -352,7 +370,7 @@ describe("model screen: program path", () => {
     auth: "none",
     executable: "claude",
     hasKey: false,
-    settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
+    settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, parallelRequests: 3, tokenLimit: null, tariff: null },
   };
   const PLAIN_OPTION: ProviderOptionDto = { ...CLAUDE_OPTION, id: "llm.plain", name: "Простой плагин", executable: "" };
   const ALL = (providers: ProviderOptionDto[]) => ({ ...TWO, pluginId: "", baseUrl: "", model: "", providers });

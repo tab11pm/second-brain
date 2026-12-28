@@ -41,9 +41,10 @@ export function resolveProvider(
 }
 
 // Stored under settings "provider" (the active one) and "provider:<id>" (each provider's last row). The key is not part of it (LLM-07).
-export type ProviderSettingsRow = Omit<ProviderSettingsInput, "apiKey" | "pluginId" | "executablePath"> & {
+export type ProviderSettingsRow = Omit<ProviderSettingsInput, "apiKey" | "pluginId" | "executablePath" | "parallelRequests"> & {
   pluginId: string;
   executablePath: string;
+  parallelRequests: number;
 };
 
 export const PROVIDER_DEFAULTS: ProviderSettingsRow = {
@@ -53,6 +54,7 @@ export const PROVIDER_DEFAULTS: ProviderSettingsRow = {
   model: "",
   timeoutMs: 30_000,
   maxInputChars: DEFAULT_MAX_INPUT_CHARS,
+  parallelRequests: 3,
   tokenLimit: null,
   tariff: null,
 };
@@ -92,6 +94,7 @@ export function validateProviderSettings(s: ProviderSettingsInput, auth: "api-ke
     s.timeoutMs > 0 &&
     Number.isFinite(s.maxInputChars) &&
     s.maxInputChars >= 200 &&
+    (s.parallelRequests === undefined || (Number.isInteger(s.parallelRequests) && s.parallelRequests >= 1 && s.parallelRequests <= 10)) &&
     (s.tokenLimit === null || (Number.isFinite(s.tokenLimit) && s.tokenLimit > 0)) &&
     validExecutablePath(s.executablePath ?? "", executable);
   if (!ok) throw new SbError({ code: "invalid_settings", message: "Настройки провайдера некорректны", retryable: false });
@@ -110,6 +113,8 @@ export function toProviderRow(s: ProviderSettingsInput, pluginId: string): Provi
     executablePath: s.executablePath ?? "",
     timeoutMs: s.timeoutMs,
     maxInputChars: s.maxInputChars,
+    // A save from a client that predates this field has none, so the default is stored.
+    parallelRequests: s.parallelRequests ?? PROVIDER_DEFAULTS.parallelRequests,
     tokenLimit: s.tokenLimit,
     tariff: s.tariff,
   };

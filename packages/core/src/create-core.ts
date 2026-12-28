@@ -129,7 +129,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
   const runner = createRunner({
     repo,
     now,
-    concurrency: { import: 1, card: 3 },
+    concurrency: { import: 1, card: PROVIDER_DEFAULTS.parallelRequests },
     handlers: createHandlers({ repo, host, events, now, activeProvider }),
     env: async () => {
       const row = await readProviderRow(repo);
@@ -139,6 +139,7 @@ export async function createCore(deps: CoreDeps): Promise<Core> {
         paused: await readPaused(repo),
         providerConfigured: (await activeProvider()) !== null,
         budgetExhausted: budgetExhausted(row, usage),
+        cardConcurrency: row?.parallelRequests ?? PROVIDER_DEFAULTS.parallelRequests,
       };
     },
     onChange: (jobId) => events.emit({ type: "job.changed", jobId }),

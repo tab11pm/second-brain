@@ -42,6 +42,7 @@ const providerSettingsInput = z.strictObject({
   apiKey: z.string().optional(),
   timeoutMs: z.number(),
   maxInputChars: z.number(),
+  parallelRequests: z.number().optional(),
   tokenLimit: z.number().nullable(),
   tariff: tariff.nullable(),
 });
