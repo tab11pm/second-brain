@@ -89,6 +89,16 @@ if (argv[0] === "--version") {
     case "flood":
       process.stdout.write("x".repeat(9 * 1024 * 1024));
       break;
+    case "noise":
+      // A wrapper script's lines around the events, and a fenced final answer.
+      out("mise WARN loading tools");
+      out(message("```json\n{\"cards\": []}\n```"));
+      out("npm notice update available");
+      out(usage);
+      break;
+    case "silent":
+      out(usage);
+      break;
     case "split": {
       // Cut inside the first two-byte Cyrillic character so the reader sees a partial UTF-8 sequence.
       const line = Buffer.from(`${message(JSON.stringify({ cards: [], note: "Кириллица" }))}\n`);

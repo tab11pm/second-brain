@@ -47,15 +47,32 @@ describe("createEventReader", () => {
     expect(reader.finish().text).toBe("ok");
   });
 
-  it("gives invalid_output when the stream has no message", () => {
+  it("gives invalid_output with reason no_answer when the stream has no message", () => {
     const reader = createEventReader();
     reader.push('{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}');
-    expect(errorOf(() => reader.finish())).toMatchObject({ code: "invalid_output", retryable: true });
+    expect(errorOf(() => reader.finish())).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "no_answer" } });
   });
 
-  it("gives invalid_output for a broken JSON line", () => {
+  it("gives invalid_output with reason stream for a broken line that starts with {", () => {
     const reader = createEventReader();
-    expect(errorOf(() => reader.push("{not json"))).toMatchObject({ code: "invalid_output", retryable: true });
+    expect(errorOf(() => reader.push("{not json"))).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "stream" } });
+  });
+
+  it("skips noise lines that do not start with {, before and between events", () => {
+    const reader = createEventReader();
+    reader.push("mise WARN loading tools");
+    reader.push(message("first"));
+    reader.push("  npm notice update available");
+    reader.push(message("{\"a\":1}"));
+    reader.push("Done.");
+    expect(reader.finish().text).toBe('{"a":1}');
+  });
+
+  it("a tool event after noise is still rejected", () => {
+    const reader = createEventReader();
+    reader.push("mise WARN noise");
+    const line = '{"type":"item.started","item":{"id":"1","type":"command_execution","command":"ls"}}';
+    expect(() => reader.push(line)).toThrow(expect.objectContaining({ code: "unsafe_output" }));
   });
 
   it("throws the classified error on turn.failed", () => {

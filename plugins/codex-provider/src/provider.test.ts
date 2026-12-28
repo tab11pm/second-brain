@@ -280,21 +280,41 @@ describe.skipIf(process.platform === "win32")("codex provider", () => {
     }
   });
 
-  it("gives invalid_output when the answer is not JSON", async () => {
-    const f = await fakeCodex("badjson");
+  it("skips wrapper noise and reads a fenced final answer", async () => {
+    const f = await fakeCodex("noise");
     try {
-      const err = await errorOf(f.provider!.generate(ctx, f.cfg, REQ, new AbortController().signal));
-      expect(err).toMatchObject({ code: "invalid_output", retryable: true });
+      const result = await f.provider!.generate(ctx, f.cfg, REQ, new AbortController().signal);
+      expect(result.output).toEqual({ cards: [] });
     } finally {
       await f.cleanup();
     }
   });
 
-  it("gives invalid_output for stdout over 8 MiB", async () => {
+  it("gives invalid_output with reason no_answer when no agent message arrives", async () => {
+    const f = await fakeCodex("silent");
+    try {
+      const err = await errorOf(f.provider!.generate(ctx, f.cfg, REQ, new AbortController().signal));
+      expect(err).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "no_answer" } });
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("gives invalid_output when the answer is not JSON", async () => {
+    const f = await fakeCodex("badjson");
+    try {
+      const err = await errorOf(f.provider!.generate(ctx, f.cfg, REQ, new AbortController().signal));
+      expect(err).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "not_json" } });
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("gives invalid_output with reason too_large for stdout over 8 MiB", async () => {
     const f = await fakeCodex("flood");
     try {
       const err = await errorOf(f.provider!.generate(ctx, f.cfg, REQ, new AbortController().signal));
-      expect(err).toMatchObject({ code: "invalid_output", retryable: true });
+      expect(err).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "too_large" } });
     } finally {
       await f.cleanup();
     }

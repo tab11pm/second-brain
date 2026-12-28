@@ -32,8 +32,11 @@ export function toSerializedError(e: unknown): SerializedError {
     const code = Object.getOwnPropertyDescriptor(e, "code")?.value;
     const retryable = Object.getOwnPropertyDescriptor(e, "retryable")?.value;
     const message = Object.getOwnPropertyDescriptor(e, "message")?.value;
+    const details = Object.getOwnPropertyDescriptor(e, "details")?.value;
     if (typeof code === "string" && /^[a-zA-Z0-9_.-]+$/.test(code) && typeof message === "string" && typeof retryable === "boolean") {
-      return { code, message, retryable };
+      const out: SerializedError = { code, message, retryable };
+      if (typeof details === "object" && details !== null && !Array.isArray(details)) out.details = details as Record<string, unknown>;
+      return out;
     }
   }
   return { code: "internal", message: "Внутренняя ошибка", retryable: false };

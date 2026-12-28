@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  parseJsonAnswer,
   SbError,
   type LlmProviderCapability,
   type ModelOption,
@@ -158,12 +159,8 @@ export function createCodexProvider(o: CodexProviderOptions = {}): PluginModule 
           if (run.code !== 0) throw classifyFailure(reader.failureText() || run.stderrTail);
           return reader.finish();
         });
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(result.text);
-        } catch {
-          throw codexError("invalid_output");
-        }
+        const parsed = parseJsonAnswer(result.text);
+        if (parsed === undefined) throw codexError("invalid_output", { reason: "not_json" });
         return { output: dropNulls(parsed, req.jsonSchema), usage: result.usage };
       } catch (e) {
         loggedIn = false;
