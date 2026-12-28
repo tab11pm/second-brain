@@ -12,6 +12,7 @@ import { errorText } from "../../state/error-text";
 import { ScreenState } from "../../state/ScreenState";
 import { useRouteFocus } from "../../use-route-focus";
 import { ProviderForm } from "../Model/ProviderForm";
+import { ModelChoice } from "../shared/ModelChoice";
 import { ProjectsStep } from "./ProjectsStep";
 import { SourcesStep } from "./SourcesStep";
 import { SummaryStep } from "./SummaryStep";
@@ -177,12 +178,14 @@ function Wizard() {
       <fieldset className="space-y-3">
         <legend className="mb-3 font-medium">{ru["welcome.model.legend"]}</legend>
         <ModelChoice
+          name="model-choice"
           checked={!connect}
           onChange={() => setConnect(false)}
           title={ru["welcome.model.none"]!}
           hint={ru["welcome.model.noneHint"]!}
         />
         <ModelChoice
+          name="model-choice"
           checked={connect}
           onChange={() => setConnect(true)}
           title={ru["welcome.model.connect"]!}
@@ -191,7 +194,8 @@ function Wizard() {
       </fieldset>
       {connect &&
         (provider.data?.configured ? (
-          <p>{ru["welcome.model.configured"]!.replace("{model}", provider.data.model)}</p>
+          // Codex needs no model: the provider's name stands in for an empty one.
+          <p>{ru["welcome.model.configured"]!.replace("{model}", provider.data.model || providerName(provider.data))}</p>
         ) : (
           <ProviderForm onSaved={() => setModelSaved(true)} />
         ))}
@@ -235,24 +239,6 @@ function Header({ titleRef, title, lead }: { titleRef: Ref<HTMLHeadingElement>; 
   );
 }
 
-function ModelChoice({
-  checked,
-  onChange,
-  title,
-  hint,
-}: {
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  hint: string;
-}) {
-  return (
-    <label className="panel flex cursor-pointer gap-3 rounded-[18px] p-4 has-[:checked]:bg-selected">
-      <input type="radio" name="model-choice" className="mt-1 accent-primary" checked={checked} onChange={onChange} />
-      <span className="space-y-1">
-        <span className="block font-medium">{title}</span>
-        <span className="block text-sm text-muted-foreground">{hint}</span>
-      </span>
-    </label>
-  );
+function providerName(s: { pluginId: string; providers: { id: string; name: string }[] }): string {
+  return s.providers.find((p) => p.id === s.pluginId)?.name ?? s.pluginId;
 }

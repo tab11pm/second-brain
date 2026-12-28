@@ -80,6 +80,8 @@ const SETTINGS: ProviderSettingsDto = {
   tokenLimit: null,
   tariff: null,
   configured: false,
+  executablePath: "",
+  providers: [],
 };
 
 // Clicks «Дальше» once the choice is in, and waits for the model step's heading.
@@ -329,5 +331,48 @@ describe("first-run wizard", () => {
     expect(screen.getByRole("checkbox", { name: "Проект t2" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(group);
     expect(screen.getByRole("checkbox", { name: "Проект t1" }).getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("welcome: codex as the model", () => {
+  it("saving Codex without a model enables the start button", async () => {
+    const saveProviderSettings = vi.fn(async () => {});
+    app(
+      wizardCore({
+        listProjects: async () => [project("a", { selected: true })],
+        getProviderSettings: async () => ({
+          ...SETTINGS,
+          pluginId: "",
+          baseUrl: "",
+          model: "",
+          configured: false,
+          providers: [
+            {
+              id: "openai-compatible",
+              name: "OpenAI-совместимый провайдер",
+              auth: "api-key",
+              hasKey: false,
+              settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
+            },
+            {
+              id: "codex-provider",
+              name: "Codex (подписка ChatGPT)",
+              auth: "none",
+              hasKey: false,
+              settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
+            },
+          ],
+        }),
+        saveProviderSettings,
+      }),
+    );
+    await toModelStep();
+    fireEvent.click(await screen.findByRole("radio", { name: /^Подключить модель/ }));
+    expect((screen.getByRole("button", { name: "Начать импорт" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledWith(expect.objectContaining({ pluginId: "codex-provider", model: "" })));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Начать импорт" }) as HTMLButtonElement).disabled).toBe(false));
   });
 });

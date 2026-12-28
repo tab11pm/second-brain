@@ -225,6 +225,12 @@ describe("status screen", () => {
       [job("c1", { blockedReason: "budget_exhausted" })],
       "Лимит токенов исчерпан",
     ],
+    [
+      "blocked by the subscription limit",
+      { blockedCount: 1, jobCounts: { ...STATUS.jobCounts, queued: 1 } },
+      [job("c1", { blockedReason: "quota_exhausted" })],
+      "Карточки ждут лимит подписки",
+    ],
     ["no jobs", {}, [], "Пока нечего обрабатывать"],
     ["everything done", {}, [job("c1", { state: "succeeded" })], "Всё обработано"],
   ])("lead text when %s", async (_name, status, jobs, lead) => {
@@ -365,5 +371,22 @@ describe("status screen", () => {
       expect(await activeStages()).toEqual([]);
       expect(setWaves).not.toHaveBeenCalledWith(true);
     });
+  });
+});
+
+describe("status: quota block", () => {
+  it("a quota-blocked queue shows its text and the retry button calls retryFailed once", async () => {
+    const retryFailed = vi.fn(async () => {});
+    renderWithApp(<Status />, {
+      core: createFakeCore({
+        retryFailed,
+        getStatus: async () => ({ ...STATUS, blockedCount: 1, jobCounts: { ...STATUS.jobCounts, queued: 1 } }),
+        listJobs: async () => [job("c1", { blockedReason: "quota_exhausted" })],
+      }),
+    });
+    const box = await screen.findByRole("region", { name: "Требует внимания" });
+    expect(within(box).getByText("Лимит подписки ChatGPT исчерпан. Следующая попытка в течение 30 минут.", { exact: false })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Повторить сейчас" }));
+    await waitFor(() => expect(retryFailed).toHaveBeenCalledTimes(1));
   });
 });

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ProviderSettingsDto, UsageSummary } from "@second-brain/plugin-sdk";
+import type { ProviderOptionDto, ProviderSettingsDto, ProviderSettingsInput, UsageSummary } from "@second-brain/plugin-sdk";
 import { detailsCard, detailValue } from "../../testing/details-card";
 import { createFakeCore, renderWithApp } from "../../testing/fake-core";
 import { Model } from "./Model";
@@ -22,6 +22,8 @@ const SETTINGS: ProviderSettingsDto = {
   tokenLimit: null,
   tariff: null,
   configured: false,
+  executablePath: "",
+  providers: [],
 };
 
 const USAGE: UsageSummary = { inputTokens: 150, outputTokens: 15, cost: null };
@@ -159,5 +161,108 @@ describe("model screen", () => {
     });
     const details = (await screen.findByText("Таймаут, размер запроса и тариф")).closest("details")!;
     expect(details.open).toBe(true);
+  });
+});
+
+const CODEX_OPTION: ProviderOptionDto = {
+  id: "codex-provider",
+  name: "Codex (подписка ChatGPT)",
+  auth: "none",
+  hasKey: false,
+  settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 300000, maxInputChars: 40000, tokenLimit: null, tariff: null },
+};
+const API_OPTION: ProviderOptionDto = {
+  id: "openai-compatible",
+  name: "OpenAI-совместимый провайдер",
+  auth: "api-key",
+  hasKey: false,
+  settings: { baseUrl: "https://llm.example/v1", model: "gpt-demo", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
+};
+const TWO: ProviderSettingsDto = { ...SETTINGS, pluginId: "", baseUrl: "", model: "", providers: [API_OPTION, CODEX_OPTION] };
+
+describe("model screen: provider choice", () => {
+  it("codex is preselected and asks for no key", async () => {
+    const saveProviderSettings = vi.fn<(input: ProviderSettingsInput) => Promise<void>>(async () => {});
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE, saveProviderSettings }) });
+    expect(await screen.findByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" })).toHaveProperty("checked", true);
+    expect(screen.queryByLabelText("API-ключ", { selector: "input[type=password]" })).toBeNull();
+    expect(screen.queryByLabelText("Базовый URL")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() =>
+      expect(saveProviderSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ pluginId: "codex-provider", baseUrl: "", tariff: null, maxInputChars: 40000, timeoutMs: 300000 }),
+      ),
+    );
+    expect(saveProviderSettings.mock.calls[0]![0]).not.toHaveProperty("apiKey");
+  });
+
+  it("switching providers restores saved values and drops a typed key", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "API-ключ" }));
+    fireEvent.change(screen.getByLabelText("API-ключ", { selector: "input[type=password]" }), { target: { value: "sk-typed-not-real" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    fireEvent.click(screen.getByRole("radio", { name: "API-ключ" }));
+    expect((screen.getByLabelText("API-ключ", { selector: "input[type=password]" }) as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Базовый URL") as HTMLInputElement).value).toBe("https://llm.example/v1");
+    expect((screen.getByLabelText("Модель") as HTMLInputElement).value).toBe("gpt-demo");
+  });
+
+  it("one provider shows no choice", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => ({ ...SETTINGS, providers: [API_OPTION] }), getUsage: async () => USAGE }) });
+    expect(await screen.findByLabelText("API-ключ", { selector: "input[type=password]" })).toBeTruthy();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(screen.queryByText("Кто создаёт карточки")).toBeNull();
+  });
+
+  it("the warning accepted for the API is asked again for Codex", async () => {
+    const saveProviderSettings = vi.fn(async () => {});
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE, saveProviderSettings }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "API-ключ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Понимаю, сохранить" }));
+    await waitFor(() => expect(saveProviderSettings).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(saveProviderSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("radio group works from the keyboard", async () => {
+    renderWithApp(<Model />, { core: createFakeCore({ getProviderSettings: async () => TWO, getUsage: async () => USAGE }) });
+    const codex = await screen.findByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" });
+    fireEvent.keyDown(codex, { key: "ArrowDown" });
+    expect(screen.getByRole("radio", { name: "API-ключ" })).toHaveProperty("checked", true);
+    fireEvent.keyDown(screen.getByRole("radio", { name: "API-ключ" }), { key: "ArrowUp" });
+    expect(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" })).toHaveProperty("checked", true);
+  });
+
+  it("the Codex warning names OpenAI only for Codex; another no-key provider gets the general text", async () => {
+    const OTHER: ProviderOptionDto = {
+      id: "llm.other",
+      name: "Другой провайдер",
+      auth: "none",
+      hasKey: false,
+      settings: { baseUrl: "", model: "", executablePath: "", timeoutMs: 30000, maxInputChars: 20000, tokenLimit: null, tariff: null },
+    };
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => ({ ...TWO, providers: [API_OPTION, CODEX_OPTION, OTHER] }), getUsage: async () => USAGE }),
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: "Другой провайдер" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("будет отправлен указанному провайдеру");
+    expect(dialog.textContent).not.toContain("OpenAI");
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Codex: подписка ChatGPT, без ключа" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("OpenAI");
+  });
+
+  it("the status line names the provider when several are enabled", async () => {
+    renderWithApp(<Model />, {
+      core: createFakeCore({ getProviderSettings: async () => ({ ...TWO, pluginId: "codex-provider", configured: true }), getUsage: async () => USAGE }),
+    });
+    expect(await screen.findByText(/Плагин: Codex \(подписка ChatGPT\)/)).toBeTruthy();
   });
 });
