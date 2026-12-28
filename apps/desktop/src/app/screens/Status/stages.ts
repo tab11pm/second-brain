@@ -9,9 +9,10 @@ export type JobSummary = {
   byType: Record<JobDto["type"], StateCounts>;
   totals: StateCounts;
   total: number;
-  // Queued cards held back by a missing model or an exhausted budget.
+  // Queued cards held back by a missing model, an exhausted budget or the subscription limit.
   blockedProvider: number;
   blockedBudget: number;
+  blockedQuota: number;
   // Failed jobs grouped by error code, newest first.
   failedGroups: FailedGroup[];
   // The eight newest jobs by updatedAt.
@@ -28,6 +29,7 @@ export function summarize(jobs: JobDto[]): JobSummary {
   const totals = emptyCounts();
   let blockedProvider = 0;
   let blockedBudget = 0;
+  let blockedQuota = 0;
   const groups = new Map<string, FailedGroup>();
   for (const j of jobs) {
     byType[j.type][j.state] += 1;
@@ -35,6 +37,7 @@ export function summarize(jobs: JobDto[]): JobSummary {
     if (j.type === "card" && j.state === "queued") {
       if (j.blockedReason === "provider_not_configured") blockedProvider += 1;
       else if (j.blockedReason === "budget_exhausted") blockedBudget += 1;
+      else if (j.blockedReason === "quota_exhausted") blockedQuota += 1;
     }
     if (j.state === "failed") {
       const code = j.error?.code ?? "unknown";
@@ -49,5 +52,5 @@ export function summarize(jobs: JobDto[]): JobSummary {
   }
   const failedGroups = [...groups.values()].sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
   const recent = [...jobs].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).slice(0, RECENT);
-  return { byType, totals, total: jobs.length, blockedProvider, blockedBudget, failedGroups, recent };
+  return { byType, totals, total: jobs.length, blockedProvider, blockedBudget, blockedQuota, failedGroups, recent };
 }

@@ -62,10 +62,13 @@ function ProviderStatus({ settings, keyRejected }: { settings: ProviderSettingsD
     : settings.configured
       ? ru["model.configured"]!
       : ru["model.unconfigured"]!;
+  // With one provider the id stays as it always was; with a choice on screen the name tells them apart.
+  const plugin =
+    settings.providers.length > 1 ? (settings.providers.find((p) => p.id === settings.pluginId)?.name ?? settings.pluginId) : settings.pluginId;
   return (
     <p className="text-sm">
       {ru["model.state"]}: <span className="font-semibold">{state}</span> · {ru["model.plugin"]}:{" "}
-      {settings.pluginId || ru["model.plugin.none"]}
+      {plugin || ru["model.plugin.none"]}
     </p>
   );
 }

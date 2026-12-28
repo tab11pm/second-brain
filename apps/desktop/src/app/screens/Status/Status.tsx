@@ -114,6 +114,7 @@ function leadText(status: CoreStatus, s: JobSummary): string {
   if (remaining > 0) return ru["status.lead.working"]!.replace("{value}", fmt(remaining));
   if (s.blockedProvider > 0) return ru["status.lead.noProvider"]!;
   if (s.blockedBudget > 0) return ru["status.lead.budget"]!;
+  if (s.blockedQuota > 0) return ru["status.lead.quota"]!;
   if (s.total === 0) return ru["status.lead.empty"]!;
   return ru["status.lead.done"]!;
 }
@@ -232,13 +233,19 @@ function Body({
 
 function Attention({ summary, act, now }: { summary: JobSummary; act: Act; now: Date }) {
   const failed = summary.totals.failed;
-  const blocked = summary.blockedProvider + summary.blockedBudget;
+  const blocked = summary.blockedProvider + summary.blockedBudget + summary.blockedQuota;
   if (failed === 0 && blocked === 0) return null;
   const shown = summary.failedGroups.slice(0, ATTENTION_CODES);
   const hidden = summary.failedGroups.length - shown.length;
   const retryBusy = act.isPending && act.variables?.id === "retryFailed";
   const needsModel = summary.failedGroups.some((g) => MODEL_CODES.has(g.code));
-  const blockedText = summary.blockedProvider > 0 ? ru["status.blocked.provider_not_configured"]! : ru["status.blocked.budget_exhausted"]!;
+  // Text priority: not configured, budget, then the subscription limit.
+  const blockedText =
+    summary.blockedProvider > 0
+      ? ru["status.blocked.provider_not_configured"]!
+      : summary.blockedBudget > 0
+        ? ru["status.blocked.budget_exhausted"]!
+        : ru["status.blocked.quota_exhausted"]!;
   return (
     <section aria-label={ru["status.attention.label"]!} className="space-y-3">
       {failed > 0 && (
@@ -279,6 +286,17 @@ function Attention({ summary, act, now }: { summary: JobSummary; act: Act; now: 
           <p className="min-w-0 flex-1 basis-[280px] text-[14.5px] font-semibold">
             {`${blockedText}. ${ru["status.waiting.cards"]!.replace("{value}", fmt(blocked))}`}
           </p>
+          {summary.blockedQuota > 0 && summary.blockedProvider === 0 && summary.blockedBudget === 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={act.isPending}
+              loading={retryBusy}
+              onClick={() => act.mutate({ id: "retryFailed", run: (c) => c.retryFailed() })}
+            >
+              {ru["status.quota.retry"]}
+            </Button>
+          )}
           <Link to="/settings/model" className={buttonVariants({ variant: "default", size: "sm" })}>
             {ru["status.blocked.link"]}
           </Link>
