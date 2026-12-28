@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import { createServer, type Socket } from "node:net";
 import { callMcpHost, getMcpSocketPath, getRuntimeDirectory, handleInternalRequest, request, runMcpBridge, startMcpHostServer } from "./server";
 
@@ -41,6 +41,25 @@ describe("MCP local bridge", () => {
     }
   });
 
+  it("answers a host call that takes 150 ms over a real socket", async (context) => {
+    const dir = await fixture();
+    const host = await startMcpHostServer({
+      profileDir: join(dir, "profile"),
+      onCall: async (name) => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return { name };
+      },
+    }).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code === "EPERM") context.skip("This sandbox denies Unix socket binds; packaged acceptance covers the round trip.");
+      throw error;
+    });
+    try {
+      await expect(callMcpHost("get_status", {}, host.socketPath)).resolves.toEqual({ name: "get_status" });
+    } finally {
+      await host?.close();
+    }
+  });
+
   it("returns MCP isError when the GUI host is unavailable and writes only protocol data to stdout", async () => {
     const dir = await fixture();
     const input = new PassThrough();
@@ -62,10 +81,48 @@ describe("MCP local bridge", () => {
   it("rejects an early-close or partial host response instead of hanging", async () => {
     const peer = Object.assign(new EventEmitter(), {
       setEncoding: () => undefined,
-      end: () => queueMicrotask(() => { peer.emit("data", '{"ok":'); peer.emit("end"); }),
+      write: () => queueMicrotask(() => { peer.emit("data", '{"ok":'); peer.emit("end"); }),
       destroy: () => peer,
     });
     await expect(request(peer as unknown as Socket, { id: 1, method: "call" })).rejects.toMatchObject({ code: "core_unavailable" });
+  });
+
+  it("keeps the connection open until the answer arrives, then ends it", async () => {
+    let ended = false;
+    const peer = Object.assign(new EventEmitter(), {
+      setEncoding: () => undefined,
+      write: () => {
+        setTimeout(() => peer.emit("data", '{"id":1,"ok":true,"value":null}\n'), 30);
+        return true;
+      },
+      end: () => {
+        ended = true;
+        return peer;
+      },
+      destroy: () => peer,
+    });
+    const answer = request(peer as unknown as Socket, { id: 1, method: "ping" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(ended).toBe(false);
+    await expect(answer).resolves.toEqual({ id: 1, ok: true, value: null });
+    expect(ended).toBe(true);
+  });
+
+  it("resolves only after a slow output has taken the last reply", async () => {
+    const dir = await fixture();
+    const input = new PassThrough();
+    let flushed = false;
+    const output = new Writable({
+      write(_chunk, _encoding, done) {
+        setTimeout(() => {
+          flushed = true;
+          done();
+        }, 100);
+      },
+    });
+    const running = runMcpBridge(input, output, join(dir, "missing.sock")).then(() => flushed);
+    input.end('{"jsonrpc":"2.0","id":1,"method":"initialize"}\n');
+    await expect(running).resolves.toBe(true);
   });
 
   it("refuses a second live MCP host for the same profile", async (context) => {

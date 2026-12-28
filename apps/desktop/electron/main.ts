@@ -1,5 +1,5 @@
 import { lstat, readFile } from "node:fs/promises";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createReadStream, mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -31,6 +31,7 @@ import { getMcpSocketPath, runMcpBridge } from "@second-brain/core-host/mcp";
 import { callMcpHost } from "@second-brain/core-host/mcp";
 import { MCP_TOOLS, type McpToolName } from "@second-brain/core/mcp/names";
 import { getMcpExecutablePath } from "./mcp-executable";
+import { removeBridgeProfile, removeStaleBridgeProfiles } from "./bridge-cleanup";
 import { grantsPermission, originOf } from "./permissions";
 
 // The build puts this file in dist/electron next to the preload, core-host and renderer folders.
@@ -494,15 +495,18 @@ app.on("before-quit", (e) => {
 
 if (mcpBridgeMode) {
   void app.whenReady().then(async () => {
+    if (process.platform === "win32") void removeStaleBridgeProfiles(tmpdir());
+    let code = 0;
     try {
-      await runMcpBridge(process.stdin, process.stdout, getMcpSocketPath(join(readBridgeProfile(defaultProfileDir), "data")));
-      rmSync(bridgeProfileDir, { recursive: true, force: true });
-      app.exit(0);
+      // On Windows Electron replaces process.stdin with an empty stream that is already at EOF, so fd 0 is read directly.
+      const input = process.platform === "win32" ? createReadStream("", { fd: 0, autoClose: false }) : process.stdin;
+      await runMcpBridge(input, process.stdout, getMcpSocketPath(join(readBridgeProfile(defaultProfileDir), "data")));
     } catch (error) {
       console.error(`MCP bridge failed: ${(error as Error).message}`);
-      rmSync(bridgeProfileDir, { recursive: true, force: true });
-      app.exit(1);
+      code = 1;
     }
+    await removeBridgeProfile(bridgeProfileDir);
+    app.exit(code);
   });
 } else if (!skipLock && !app.requestSingleInstanceLock()) {
   app.quit();
