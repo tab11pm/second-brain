@@ -390,3 +390,46 @@ describe("status: quota block", () => {
     await waitFor(() => expect(retryFailed).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("card failure reasons", () => {
+  const invalid = (id: string, details: Record<string, unknown> | undefined) =>
+    job(id, {
+      state: "failed",
+      error: { code: "invalid_output", message: "invalid_output", retryable: true, ...(details ? { details } : {}) },
+      updatedAt: "2026-11-11T10:04:00.000Z",
+      attempts: 5,
+    });
+
+  it("the attention line and the job row say why the answer failed, by path only", async () => {
+    renderWithApp(<Status />, {
+      core: createFakeCore({
+        listJobs: async () => [invalid("s1", { reason: "schema", paths: ["cards.0.atoms.2.refs"] })],
+      }),
+    });
+    const box = await screen.findByRole("region", { name: "Требует внимания" });
+    const [line] = within(box).getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(line).toContain("Ответ модели не прошёл проверку (не хватает или неверны поля: cards.0.atoms.2.refs): 1 задание");
+    const section = (await screen.findByRole("heading", { name: "Последние задания" })).closest("section")!;
+    const [row] = within(section).getAllByRole("listitem").map((li) => li.textContent ?? "");
+    expect(row).toContain("Ошибка · Ответ модели не прошёл проверку (не хватает или неверны поля: cards.0.atoms.2.refs) · попытка 5");
+  });
+
+  it.each([
+    [{ reason: "not_json" }, "(модель ответила не в формате JSON)"],
+    [{ reason: "truncated" }, "(ответ оборвался, уменьшите размер запроса)"],
+    [{ reason: "schema", paths: [] }, "(ответ не соответствует схеме)"],
+    [{ reason: "stream" }, "(Codex прислал непонятную служебную строку)"],
+    [{ reason: "no_answer" }, "(Codex завершился без ответа)"],
+    [{ reason: "too_large" }, "(ответ слишком большой)"],
+  ])("reason %j reads as %s", async (details, text) => {
+    renderWithApp(<Status />, { core: createFakeCore({ listJobs: async () => [invalid("s1", details)] }) });
+    const box = await screen.findByRole("region", { name: "Требует внимания" });
+    expect(within(box).getAllByRole("listitem")[0]!.textContent).toContain(`Ответ модели не прошёл проверку ${text}`);
+  });
+
+  it("a failure without details keeps the plain text", async () => {
+    renderWithApp(<Status />, { core: createFakeCore({ listJobs: async () => [invalid("s1", undefined)] }) });
+    const box = await screen.findByRole("region", { name: "Требует внимания" });
+    expect(within(box).getAllByRole("listitem")[0]!.textContent).toContain("Ответ модели не прошёл проверку: 1 задание");
+  });
+});

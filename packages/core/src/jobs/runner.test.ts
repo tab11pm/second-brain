@@ -5,6 +5,7 @@ import { createMemoryRepository } from "../memory-repository";
 import type { Repository } from "../repository";
 import type { JobRow } from "../rows";
 import { QUOTA_HOLD_MS } from "./machine";
+import { toJobDto } from "../core/queue";
 import { createRunner, type RunnerOptions } from "./runner";
 
 const NOW = new Date("2026-11-11T10:00:00.000Z");
@@ -209,6 +210,40 @@ describe("createRunner", () => {
       error: { code: "net", retryable: true },
     });
     expect(jobs.fail).toMatchObject({ state: "failed", error: { code: "internal", retryable: false } });
+  });
+
+  test("the safe details of a card error survive storage and the job DTO", async () => {
+    // A plugin bundles its own SDK, so its SbError is not an instance of this one.
+    class PluginSbError extends Error {
+      readonly code = "invalid_output";
+      readonly retryable = true;
+      readonly details = { reason: "schema", paths: ["cards.0.atoms.0.type"] };
+      constructor() {
+        super("invalid_output");
+        this.name = "SbError";
+      }
+    }
+    const repo = await setup([job("bad", "card", "2026-11-11T09:00:00.000Z")]);
+    const r = runner(repo, {
+      concurrency: { import: 1, card: 1 },
+      handlers: {
+        import: async () => {},
+        card: async () => {
+          throw new PluginSbError();
+        },
+      },
+    });
+
+    await r.tick();
+
+    const stored = (await repo.dump()).jobs.find((j) => j.id === "bad")!;
+    expect(stored.error).toEqual({
+      code: "invalid_output",
+      message: "invalid_output",
+      retryable: true,
+      details: { reason: "schema", paths: ["cards.0.atoms.0.type"] },
+    });
+    expect(toJobDto(stored).error?.details).toEqual({ reason: "schema", paths: ["cards.0.atoms.0.type"] });
   });
 });
 

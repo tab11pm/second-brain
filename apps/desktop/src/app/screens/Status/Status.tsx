@@ -46,6 +46,20 @@ function jobsWord(n: number): string {
 // The error text without its final full stop, as the attention line reads it.
 const errorLabel = (code: string) => (ru[`error.${code}`] ?? code).replace(/\.$/, "");
 
+const INVALID_OUTPUT_REASONS = new Set(["not_json", "truncated", "stream", "no_answer", "too_large"]);
+
+// Why an invalid answer failed, from the safe details only: a reason and schema paths, never answer text.
+function failureReason(error: JobDto["error"]): string | null {
+  if (error?.code !== "invalid_output") return null;
+  const reason = error.details?.reason;
+  if (reason === "schema") {
+    const paths = Array.isArray(error.details?.paths) ? error.details.paths.filter((p): p is string => typeof p === "string") : [];
+    return paths.length > 0 ? ru["error.invalid_output.schema"]!.replace("{paths}", paths.join(", ")) : ru["error.invalid_output.schema.none"]!;
+  }
+  if (typeof reason === "string" && INVALID_OUTPUT_REASONS.has(reason)) return ru[`error.invalid_output.${reason}`]!;
+  return null;
+}
+
 function whenText(iso: string, now: Date): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
@@ -256,7 +270,7 @@ function Attention({ summary, act, now }: { summary: JobSummary; act: Act; now: 
             <ul className="space-y-0.5 text-sm">
               {shown.map((g) => (
                 <li key={g.code}>
-                  {`${errorLabel(g.code)}: ${fmt(g.count)} ${jobsWord(g.count)}, ${ru["status.attention.lastRun"]!.replace("{when}", whenText(g.last, now))}`}{" "}
+                  {`${withReason(errorLabel(g.code), failureReason(g.error))}: ${fmt(g.count)} ${jobsWord(g.count)}, ${ru["status.attention.lastRun"]!.replace("{when}", whenText(g.last, now))}`}{" "}
                   · <span className="text-muted-foreground">{g.code}</span>
                 </li>
               ))}
@@ -356,9 +370,12 @@ function RecentJobs({ jobs, projects }: { jobs: JobDto[]; projects: ProjectDto[]
   );
 }
 
+// The label with the reason in parentheses, when there is one.
+const withReason = (label: string, reason: string | null) => (reason ? `${label.replace(/\.$/, "")} (${reason})` : label);
+
 function jobStateText(j: JobDto): string {
   if (j.state !== "failed") return ru[`status.state.${j.state}`]!;
-  const reason = j.error ? (ru[`error.${j.error.code}`] ?? j.error.code) : null;
+  const reason = j.error ? withReason(ru[`error.${j.error.code}`] ?? j.error.code, failureReason(j.error)) : null;
   const attempt = ru["status.job.attempt"]!.replace("{value}", String(j.attempts));
   return [ru["status.state.failed"], reason, attempt].filter(Boolean).join(" · ");
 }

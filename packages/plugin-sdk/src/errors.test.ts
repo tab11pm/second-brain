@@ -29,3 +29,18 @@ test("toSerializedError recognizes SbError from a second SDK bundle without call
   }
   expect(toSerializedError(new PluginSbError())).toEqual({ code: "connector.failed", message: "Readable connector failure", retryable: true });
 });
+
+test("toSerializedError keeps details of an SbError from a second SDK bundle", () => {
+  class PluginSbError extends Error {
+    readonly code = "invalid_output";
+    readonly retryable = true;
+    readonly details = { reason: "schema", paths: ["cards.0.atoms.0.type"] };
+    constructor() { super("invalid_output"); this.name = "SbError"; }
+  }
+  expect(toSerializedError(new PluginSbError())).toEqual({
+    code: "invalid_output",
+    message: "invalid_output",
+    retryable: true,
+    details: { reason: "schema", paths: ["cards.0.atoms.0.type"] },
+  });
+});

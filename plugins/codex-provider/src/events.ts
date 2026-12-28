@@ -31,8 +31,8 @@ const MESSAGES: Record<CodexErrorCode, string> = {
   invalid_output: "Codex вернул ответ, который не удалось разобрать.",
 };
 
-export function codexError(code: CodexErrorCode): SbError {
-  return new SbError({ code, message: MESSAGES[code], retryable: RETRYABLE.has(code) });
+export function codexError(code: CodexErrorCode, details?: Record<string, unknown>): SbError {
+  return new SbError({ code, message: MESSAGES[code], retryable: RETRYABLE.has(code), details });
 }
 
 export function classifyFailure(text: string): SbError {
@@ -54,13 +54,17 @@ export function createEventReader(): { push(line: string): void; finish(): Codex
   let pendingError = "";
   return {
     push(line: string): void {
+      // Lines that do not start with "{" are noise from a wrapper script (mise, npm). A "{" line is read strictly,
+      // so a tool event can never hide behind noise.
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("{")) return;
       let event: unknown;
       try {
-        event = JSON.parse(line);
+        event = JSON.parse(trimmed);
       } catch {
-        throw codexError("invalid_output");
+        throw codexError("invalid_output", { reason: "stream" });
       }
-      if (!isObject(event)) throw codexError("invalid_output");
+      if (!isObject(event)) throw codexError("invalid_output", { reason: "stream" });
       const type = event.type;
       if (typeof type !== "string") return;
       if (type.startsWith("item.")) {
@@ -84,7 +88,7 @@ export function createEventReader(): { push(line: string): void; finish(): Codex
     finish(): CodexResult {
       if (text === null) {
         if (pendingError) throw classifyFailure(pendingError);
-        throw codexError("invalid_output");
+        throw codexError("invalid_output", { reason: "no_answer" });
       }
       return { text, usage };
     },

@@ -97,7 +97,7 @@ export function runCodex(o: RunOptions): Promise<RunResult> {
     child.stdout?.on("data", (chunk: Buffer) => {
       if (failure) return;
       stdoutBytes += chunk.length;
-      if (stdoutBytes > MAX_STDOUT_BYTES) return fail(codexError("invalid_output"));
+      if (stdoutBytes > MAX_STDOUT_BYTES) return fail(codexError("invalid_output", { reason: "too_large" }));
       // The decoder keeps a multi-byte character that a chunk split in half.
       const text = outDecoder.write(chunk);
       stdout += text;

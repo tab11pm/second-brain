@@ -49,7 +49,7 @@ describe("openai-compatible provider", () => {
     expect(JSON.parse(String(seen?.init?.body))).toEqual({
       model: "demo-model",
       messages: [
-        { role: "system", content: "Системный промпт" },
+        { role: "system", content: 'Системный промпт\n\nJSON schema of the answer:\n{"type":"object"}' },
         { role: "user", content: "Пользовательский ввод" },
       ],
       response_format: { type: "json_schema", json_schema: { name: "cards", schema: { type: "object" } } },
@@ -81,10 +81,57 @@ describe("openai-compatible provider", () => {
     expect(error).toMatchObject({ code: "provider_unavailable", retryable: true });
   });
 
-  it("invalid JSON content maps to invalid_output retryable", async () => {
+  it("invalid JSON content maps to invalid_output retryable with reason not_json", async () => {
     const response = new Response(JSON.stringify({ choices: [{ message: { content: "не JSON" } }] }), { status: 200 });
     const error = await errorOf(llm.generate(ctxWith(fetchResolving(response)), cfg, req, signal));
-    expect(error).toMatchObject({ code: "invalid_output", retryable: true });
+    expect(error).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "not_json" } });
+  });
+
+  describe("answer text", () => {
+    const answer = (content: string) =>
+      llm.generate(ctxWith(fetchResolving(new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 }))), cfg, req, signal);
+
+    it("takes the JSON out of a ```json fence", async () => {
+      const result = await answer('```json\n{"cards": []}\n```');
+      expect(result.output).toEqual({ cards: [] });
+    });
+
+    it("takes the JSON out of a bare fence", async () => {
+      const result = await answer('```\n{"cards": []}\n```');
+      expect(result.output).toEqual({ cards: [] });
+    });
+
+    it("takes the JSON out of prose around it", async () => {
+      const result = await answer('Вот карточки: {"cards": []} Готово.');
+      expect(result.output).toEqual({ cards: [] });
+    });
+
+    it("skips a leading <think> block", async () => {
+      const result = await answer('<think>сначала подумаю {о своём}</think>\n{"cards": []}');
+      expect(result.output).toEqual({ cards: [] });
+    });
+
+    it("plain text without JSON is not_json", async () => {
+      const error = await errorOf(answer("просто текст"));
+      expect(error).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "not_json" } });
+    });
+
+    it("an answer cut off by the token limit is truncated", async () => {
+      const body = { choices: [{ finish_reason: "length", message: { content: '{"cards": [' } }] };
+      const error = await errorOf(llm.generate(ctxWith(fetchResolving(new Response(JSON.stringify(body), { status: 200 }))), cfg, req, signal));
+      expect(error).toMatchObject({ code: "invalid_output", retryable: true, details: { reason: "truncated" } });
+    });
+
+    it("the JSON schema is also in the system message, for servers that ignore response_format", async () => {
+      let sent: { messages: { role: string; content: string }[] } | undefined;
+      const fetchImpl = (async (_url: string, init?: RequestInit) => {
+        sent = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 });
+      }) as typeof fetch;
+      const schema = { type: "object", properties: { cards: { type: "array" } } };
+      await llm.generate(ctxWith(fetchImpl), cfg, { ...req, jsonSchema: schema }, signal);
+      expect(sent?.messages[0]?.content).toContain(`JSON schema of the answer:\n${JSON.stringify(schema)}`);
+    });
   });
 
   it("timeout maps to timeout retryable", async () => {

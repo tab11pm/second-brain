@@ -2,7 +2,7 @@ import type { JobDto, JobState } from "@second-brain/plugin-sdk";
 
 export type StateCounts = Record<JobState, number>;
 
-export type FailedGroup = { code: string; count: number; last: string };
+export type FailedGroup = { code: string; count: number; last: string; error: JobDto["error"] };
 
 export type JobSummary = {
   // Per job type and state: the stage table rows.
@@ -44,9 +44,12 @@ export function summarize(jobs: JobDto[]): JobSummary {
       const g = groups.get(code);
       if (g) {
         g.count += 1;
-        if (j.updatedAt > g.last) g.last = j.updatedAt;
+        if (j.updatedAt > g.last) {
+          g.last = j.updatedAt;
+          g.error = j.error;
+        }
       } else {
-        groups.set(code, { code, count: 1, last: j.updatedAt });
+        groups.set(code, { code, count: 1, last: j.updatedAt, error: j.error });
       }
     }
   }
